@@ -14,7 +14,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - run: git config --global --add safe.directory ""
+      - run: |
+          chown -R "$(id -u):$(id -g)" .
+          git config --system --add safe.directory '*'
       - run: npm ci
       - run: npm run typecheck
       - run: |
