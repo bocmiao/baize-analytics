@@ -8,14 +8,14 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    container:
+      image: node:24-bookworm
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm run test:unit
+      - run: |
+          umask 077
+          TMPDIR=/tmp npm run test:unit
