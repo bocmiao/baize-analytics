@@ -1,0 +1,47 @@
+name: baize-analytics
+
+# Baize Analytics v2 — Standalone NAS NVMe SSD Deployment
+# Target SSD path on NAS: /volume2/docker/baize-v2
+services:
+  baize:
+    image: ${BAIZE_IMAGE:-baize-analytics:2.3}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+    container_name: baize-analytics
+    restart: unless-stopped
+    user: "${BAIZE_UID:-1000}:${BAIZE_GID:-1000}"
+    ports:
+      - "${BAIZE_BIND_IP:-0.0.0.0}:${BAIZE_TUNNEL_PORT:-3100}:3000"
+      - "${BAIZE_BIND_IP:-0.0.0.0}:${BAIZE_PORT:-3456}:3000"
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      DATA_DIR: /app/data
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3456}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-true}
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+    volumes:
+      - type: bind
+        source: ${BAIZE_DATA_DIR:-/volume2/docker/baize-v2/data}
+        target: /app/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

@@ -1,1 +1,16 @@
-{"extends":"./tsconfig.json","compilerOptions":{"noEmit":false,"outDir":"dist/server","rootDir":".","declaration":true},"include":["src/server","packages/contracts","scripts","src/lite","src/release","src/update"],"exclude":["tests"]}
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "outDir": "dist/server",
+    "rootDir": ".",
+    "strict": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "types": ["node"]
+  },
+  "include": ["server/**/*.ts", "shared/**/*.ts", "scripts/seed-demo.ts", "server/data/**/*.json"],
+  "exclude": ["node_modules", "dist", "web", "tests"]
+}

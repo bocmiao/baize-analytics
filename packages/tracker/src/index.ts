@@ -1,48 +1,490 @@
-/** MIT License. Copyright (c) Baize contributors. */
-import {stableIdentityKey,sanitizePrivacyProps} from './privacy';
-import {cookieDomainScope} from './cookie-domain';
-import {publicLinkText} from './link-text';
-export {stableIdentityKey,sanitizePrivacyProps} from './privacy';
-import type { WireEventCore } from './wire-types';
-export type { WireEventCore } from './wire-types';
-declare const __BAIZE_MIN__: boolean;
-export type Props = Record<string, string | number | boolean>;
-export interface TrackerConfig { siteId: string; apiHost: string; consentRequired?: boolean; privacyMode?: 'standard' | 'daily_salt'; beforeSend?: (event: TrackerEvent) => TrackerEvent | null; allowIframe?: boolean; forms?: boolean; sampleRate?: number; replay?: boolean; heatmap?: boolean; vitals?: boolean; visual?: boolean; downloadExts?: string; cookieDomain?: string; }
-export interface TrackerEvent extends Pick<WireEventCore,'event_id'|'page_id'|'ts'|'type'|'visitor_id'|'url'|'path'> { referrer: string; title: string; props?: Props; [key: string]: unknown }
-export function uuid7(now = Date.now()): string { const bytes = crypto.getRandomValues(new Uint8Array(16)); let n = now; for(let i=5;i>=0;i--){bytes[i]=n%256;n=Math.floor(n/256);} bytes[6]=(bytes[6]!&15)|112;bytes[8]=(bytes[8]!&63)|128;const s=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');return `${s.slice(0,8)}-${s.slice(8,12)}-${s.slice(12,16)}-${s.slice(16,20)}-${s.slice(20)}`; }
-export function sanitizeProps(props: Props = {}): Props { return Object.fromEntries(Object.entries(props).filter(([k,v])=>k.length<=64 && (typeof v==='boolean'||typeof v==='string'||(typeof v==='number'&&Number.isFinite(v)))).slice(0,20).map(([key,value])=>[key,typeof value==='string'?value.slice(0,2048):value])); }
-export function createTracker(config: TrackerConfig) {
-  let allowed = false, configured = false, granted = false, destroyed = false, queue: TrackerEvent[] = [], pageId = '', lastUrl = '', timer: ReturnType<typeof setTimeout> | undefined, intervalStart=Date.now(), visibleStart=document.visibilityState==='hidden'?0:Date.now(), visible=0, depths=new Set<number>(), initialHeight=0;
-  const modules=new Set<string>();
-  const consentListeners=new Set<(allowed:boolean)=>void>();
-  const pageListeners=new Set<(pageId:string)=>void>();
-  const stops: (()=>void)[]=[]; const pending=new Set<AbortController>();
-  const disabled = navigator.doNotTrack==='1' || navigator.webdriver || (!config.allowIframe && window.self!==window.top);
-  let cookieDomain='',cookiePrepared=false;
-  const host=config.apiHost.replace(/\/$/,'');
-  function listen(target: EventTarget,name:string,fn:EventListener){target.addEventListener(name,fn);stops.push(()=>target.removeEventListener(name,fn));}
-  const deniedKey='_baize_denied_shared_'+encodeURIComponent(config.siteId);
-  function denied(){if(cookieDomain&&document.cookie.split('; ').includes(deniedKey+'=1')){allowed=false;granted=false;queue=[];for(const c of pending)c.abort();for(const fn of consentListeners)fn(false);return true;}return false;}
-  function uidKey(){return cookieDomain?'_baize_uid_shared':'_baize_uid';}
-  function visitor(){ if(config.privacyMode==='daily_salt')return null; if(!cookiePrepared){cookiePrepared=true;if(cookieDomain)document.cookie='_baize_uid=; Path=/; Max-Age=0; SameSite=Lax';}const existing=document.cookie.split('; ').find(x=>x.startsWith(uidKey()+'='))?.split('=')[1];if(existing&&/^[0-9a-f-]{36}$/i.test(existing))return existing;const id=uuid7();document.cookie=`${uidKey()}=${id}; Path=/; Max-Age=63072000; SameSite=Lax${cookieDomain?'; Domain='+cookieDomain:''}${location.protocol==='https:'?'; Secure':''}`;return id; }
-  function emit(type:WireEventCore['type'],extra:Record<string,unknown>={}){if(type==='identify'&&config.privacyMode==='daily_salt')return;if(!allowed||denied()||!configured||destroyed||disabled||('prerendering' in document&&document.prerendering))return;const url=new URL(location.href);const google=url.searchParams.has('gclid'),meta=url.searchParams.has('fbclid');const event:TrackerEvent={event_id:uuid7(),page_id:pageId,ts:Date.now(),type,ad_click_source:google&&meta?'both':google?'google':meta?'meta':undefined,visitor_id:visitor(),url:url.href.slice(0,4096),path:url.pathname.slice(0,2048),referrer:document.referrer.slice(0,4096),title:document.title.slice(0,512),screen:`${screen.width}x${screen.height}`,color_depth:screen.colorDepth,device_pixel_ratio:Math.min(16,Math.max(.1,window.devicePixelRatio||1)),language:navigator.language,...extra};for(const k of ['source','medium','campaign','term','content']){const v=url.searchParams.get('utm_'+k);if(v)event['utm_'+k]=v.slice(0,256);}for(const field of ['url','referrer'] as const){try{const clean=new URL(event[field]);clean.searchParams.delete('gclid');clean.searchParams.delete('fbclid');event[field]=clean.href;}catch{/* empty referrer */}} event.props=config.privacyMode==='daily_salt'?sanitizePrivacyProps(sanitizeProps(event.props)):sanitizeProps(event.props);let result=event;try{if(config.beforeSend){const changed=config.beforeSend(event);if(!changed)return;result=changed;}}catch{return;}if(config.privacyMode==='daily_salt'){if(result.type==='identify')return;result={...result,props:sanitizePrivacyProps(sanitizeProps(result.props))};for(const key of Object.keys(result))if(key!=='page_id'&&stableIdentityKey(key))delete result[key];result.visitor_id=null;}try{if(JSON.stringify(result).length>128000)return;}catch{return;}if(queue.length>=1000)return;queue.push(result);if(queue.length>=10)void flush(); }
-  async function flush(beacon=false){if(!allowed||denied()||!queue.length||pending.size>=4)return;const events=queue.splice(0,50),sent_at=Date.now();let body='';while(events.length){try{body=JSON.stringify({protocol_version:1,site_id:config.siteId,sdk:'tracker.js/1.0.0',sent_at,events});}catch{return;}if(new Blob([body]).size<=900000)break;const removed=events.pop()!;if(events.length)queue.unshift(removed);}if(!events.length)return;if(beacon&&navigator.sendBeacon?.(host+'/api/collect',new Blob([body],{type:'text/plain;charset=UTF-8'})))return;const controller=new AbortController();pending.add(controller);try{for(let retry=0;retry<4&&allowed&&!denied();retry++){try{const r=await fetch(host+'/api/collect',{method:'POST',body,headers:{'Content-Type':'application/json'},keepalive:true,credentials:'omit',signal:controller.signal});if(r.ok)return;if(r.status>=400&&r.status<500&&r.status!==429)return;}catch{if(controller.signal.aborted)return;}if(retry<3)await new Promise<void>(resolve=>setTimeout(resolve,500*2**retry));}console.debug('[baize] batch dropped after retries');}finally{pending.delete(controller);} }
-  function heartbeat(){const end=Date.now();if(visibleStart){visible+=end-visibleStart;visibleStart=end;}if(allowed&&pageId&&end>intervalStart)emit('heartbeat',{url:lastUrl,path:new URL(lastUrl).pathname,visible_ms:visible,interval_start:intervalStart,interval_end:end});intervalStart=end;visible=0;}
-  function page(){if(!allowed||denied()||location.href===lastUrl)return;heartbeat();lastUrl=location.href;pageId=uuid7();depths=new Set();initialHeight=Math.max(document.documentElement.scrollHeight,innerHeight);intervalStart=Date.now();visible=0;visibleStart=document.visibilityState==='hidden'?0:Date.now();emit('pageview',{props:/404|not found|页面不存在/i.test(document.title)||document.body?.hasAttribute('data-baize-404')?{status:404}:{}});for(const callback of pageListeners)callback(pageId);}
-  function enable(){if(granted&&cookieDomain)document.cookie=deniedKey+'=; Path=/; Max-Age=0; SameSite=Lax; Domain='+cookieDomain;allowed=configured&&!disabled&&!destroyed&&!('prerendering' in document&&document.prerendering)&&(!config.consentRequired||granted);if(allowed)page();for(const fn of consentListeners)fn(allowed);}
-  function grantConsent(){granted=true;enable();if(allowed)emit('consent',{props:{granted:true}});}
-  function revokeConsent(){if(allowed&&pageId){const audit={event_id:uuid7(),page_id:pageId,type:'consent',ts:Date.now(),visitor_id:config.privacyMode==='daily_salt'?null:(document.cookie.split('; ').find(x=>x.startsWith(uidKey()+'='))?.split('=')[1]||null),url:location.origin+location.pathname,path:location.pathname,props:{granted:false}};void fetch(host+'/api/collect',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',keepalive:true,body:JSON.stringify({protocol_version:1,site_id:config.siteId,sdk:'tracker.js/1.0.0',sent_at:Date.now(),events:[audit]})}).catch(()=>{});}if(cookieDomain)document.cookie=deniedKey+'=1; Path=/; Max-Age=63072000; SameSite=Lax; Domain='+cookieDomain+(location.protocol==='https:'?'; Secure':'');allowed=false;granted=false;for(const fn of consentListeners)fn(false);queue=[];for(const c of pending)c.abort();document.cookie=uidKey()+'=; Path=/; Max-Age=0; SameSite=Lax'+(cookieDomain?'; Domain='+cookieDomain:'');if(cookieDomain)document.cookie='_baize_uid=; Path=/; Max-Age=0; SameSite=Lax';cookiePrepared=false;pageId='';lastUrl='';visible=0;}
-  function schedule(){clearTimeout(timer);timer=setTimeout(page,100);}
-  for(const method of ['pushState','replaceState'] as const){const original=history[method];const patched=function(this:History,...args:Parameters<History[typeof method]>){original.apply(this,args);schedule();};history[method]=patched;stops.push(()=>{if(history[method]===patched)history[method]=original;});}
-  listen(window,'popstate',schedule);listen(window,'hashchange',schedule);
-  listen(document,'visibilitychange',()=>{heartbeat();visibleStart=document.visibilityState==='hidden'?0:Date.now();if(!visibleStart)void flush(true);});
-  listen(document,'prerenderingchange',enable);listen(window,'pagehide',()=>{heartbeat();void flush(true);});
-  let scrollTimer:ReturnType<typeof setTimeout>|undefined;
-  if(typeof __BAIZE_MIN__==='undefined'||!__BAIZE_MIN__)listen(window,'scroll',()=>{if(scrollTimer)return;scrollTimer=setTimeout(()=>{scrollTimer=undefined;if(!allowed)return;const percent=(scrollY+innerHeight)/initialHeight*100;for(const depth of [25,50,75,100])if(percent>=depth&&!depths.has(depth)){depths.add(depth);emit('event',{event_name:'scroll',props:{depth}});}},200);});
-  if(typeof __BAIZE_MIN__==='undefined'||!__BAIZE_MIN__)listen(document,'click',e=>{if(!allowed)return;const target=e.target instanceof Element?e.target:null;if(!target||target.closest('[data-baize-ignore],input,textarea,select,[contenteditable],[data-private],[data-baize-private],[data-baize-mask],.rr-mask,.rr-block'))return;const a=target.closest('a');if(a?.querySelector('[data-baize-ignore],input,textarea,select,[contenteditable],[data-private],[data-baize-private],[data-baize-mask],.rr-mask,.rr-block'))return;const custom=target.closest('[data-baize-event]');if(custom)emit('event',{event_name:custom.getAttribute('data-baize-event'),props:{}});if(!a)return;try{const url=new URL(a.href,location.href);if(!['http:','https:'].includes(url.protocol))return;const props={url:url.origin+url.pathname};if((config.downloadExts?config.downloadExts.split(',').some(ext=>url.pathname.toLowerCase().endsWith('.'+ext.replace(/^\./,''))):/\.(pdf|zip|docx?|xlsx?|mp4|csv|gz|tar)$/i.test(url.pathname))||a.hasAttribute('download'))emit('event',{event_name:'download',props});else if(url.hostname!==location.hostname)emit('event',{event_name:'outbound',props:{...props,...(config.privacyMode==='standard'?{text:publicLinkText(a.innerText||'')}: {})}});void flush(true);}catch{/* malformed link */}});
-  if(typeof __BAIZE_MIN__==='undefined'||!__BAIZE_MIN__)listen(document,'submit',e=>{const form=e.target;if(config.forms&&form instanceof HTMLFormElement&&form.hasAttribute('data-baize-form')){emit('event',{event_name:'form_submit',props:{id:form.id,action:new URL(form.action,location.href).pathname}});void flush(true);}});
-  const batchInterval=setInterval(()=>{void flush();},2000), heartbeatInterval=setInterval(heartbeat,15000);
-  const ready=disabled?Promise.resolve():fetch(host+'/api/tracker/config/'+encodeURIComponent(config.siteId)+(config.cookieDomain?'?cookie_domain='+encodeURIComponent(config.cookieDomain):''),{credentials:'omit'}).then(async r=>{if(!r.ok)throw Error();const c=await r.json() as {privacy_mode?:'standard'|'daily_salt';consent_required?:boolean;settings?:Record<string,unknown>;replay?:boolean;heatmap?:boolean;vitals?:boolean;visual?:boolean;cookie_domain?:string|null};cookieDomain=config.cookieDomain&&c.cookie_domain===cookieDomainScope(config.cookieDomain,location.hostname)?c.cookie_domain||'':'';config.cookieDomain=cookieDomain||undefined;if(c.privacy_mode!==undefined&&!['standard','daily_salt'].includes(c.privacy_mode))throw Error();config.privacyMode=c.privacy_mode??'standard';if(config.privacyMode==='daily_salt'){cookieDomain='';config.cookieDomain=undefined;}config.consentRequired=Boolean(config.consentRequired||c.consent_required);for(const name of ['replay','heatmap','vitals','visual'] as const)config[name]=c[name]===true;configured=true;enable();}).catch(()=>{/* Collection stays disabled when configuration fails. */});
-  return {ready,onPage:(callback:(pageId:string)=>void)=>{pageListeners.add(callback);return ()=>pageListeners.delete(callback);},hasModule:(name:string)=>modules.has(name),registerModule:(name:string)=>{if(modules.has(name))return false;modules.add(name);return true;},onConsent:(callback:(allowed:boolean)=>void)=>{consentListeners.add(callback);return ()=>consentListeners.delete(callback);},track:(name:string,props?:Props)=>emit('event',{event_name:name,props:sanitizeProps(props)}),identify:(userId:string)=>{if(config.privacyMode!=='daily_salt')emit('identify',{user_id:userId});},trackRevenue:(amount:number,options:{currency:string;order_id:string})=>emit('revenue',{revenue:amount,...options}),grantConsent,revokeConsent,flush,emit,isAllowed:()=>allowed,getConfig:()=>({...config}),getPageId:()=>pageId,destroy:()=>{revokeConsent();destroyed=true;clearInterval(batchInterval);clearInterval(heartbeatInterval);clearTimeout(timer);clearTimeout(scrollTimer);stops.forEach(fn=>fn());}};
+/**
+ * Baize Analytics Browser Tracker (MIT License)
+ * Lightweight, privacy-first web analytics collector with SPA, Web Vitals,
+ * outbound/download/404 auto-detection, and optional consent management.
+ */
+
+export interface TrackerConfig {
+  siteId: string;
+  apiHost: string;
+  privacyMode?: 'standard' | 'cookieless';
+  consentRequired?: boolean;
+  trackVitals?: boolean;
+  trackOutbound?: boolean;
+  trackDownloads?: boolean;
+  trackScroll?: boolean;
+  allowLocalhost?: boolean;
+  downloadExtensions?: string[];
+  beforeSend?: (event: TrackerPayloadEvent) => TrackerPayloadEvent | null;
 }
-export type Tracker = ReturnType<typeof createTracker>;
+
+export interface TrackerPayloadEvent {
+  event_id: string;
+  page_id: string;
+  ts: number;
+  type: 'pageview' | 'event' | 'heartbeat' | 'vitals' | 'revenue' | 'identify';
+  visitor_id: string | null;
+  url: string;
+  path: string;
+  referrer: string;
+  title: string;
+  screen: string;
+  language: string;
+  event_name?: string;
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_term?: string;
+  utm_content?: string;
+  visible_ms?: number;
+  vital_name?: string;
+  vital_value?: number;
+  revenue?: number;
+  currency?: string;
+  order_id?: string;
+  user_id?: string;
+  props?: Record<string, string | number | boolean>;
+}
+
+const DEFAULT_DOWNLOAD_EXTS = [
+  'pdf', 'zip', 'tar', 'gz', '7z', 'rar', 'dmg', 'exe', 'msi', 'apk',
+  'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'mp4', 'mp3',
+];
+
+function generateId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+function sanitizeProps(
+  input?: Record<string, unknown>,
+): Record<string, string | number | boolean> | undefined {
+  if (!input || typeof input !== 'object') return undefined;
+  const out: Record<string, string | number | boolean> = {};
+  let count = 0;
+  for (const [key, value] of Object.entries(input)) {
+    if (count >= 20) break;
+    if (!key || key.length > 64) continue;
+    if (typeof value === 'boolean') {
+      out[key] = value;
+      count++;
+    } else if (typeof value === 'number' && Number.isFinite(value)) {
+      out[key] = value;
+      count++;
+    } else if (typeof value === 'string') {
+      out[key] = value.slice(0, 512);
+      count++;
+    }
+  }
+  return count > 0 ? out : undefined;
+}
+
+export function createTracker(userConfig: TrackerConfig) {
+  const config: Required<
+    Pick<
+      TrackerConfig,
+      'siteId' | 'apiHost' | 'privacyMode' | 'consentRequired' | 'trackVitals' | 'trackOutbound' | 'trackDownloads' | 'trackScroll' | 'allowLocalhost'
+    >
+  > & { downloadExtensions: string[]; beforeSend?: TrackerConfig['beforeSend'] } = {
+    siteId: userConfig.siteId,
+    apiHost: userConfig.apiHost.replace(/\/$/, ''),
+    privacyMode: userConfig.privacyMode ?? 'standard',
+    consentRequired: userConfig.consentRequired ?? false,
+    trackVitals: userConfig.trackVitals ?? true,
+    trackOutbound: userConfig.trackOutbound ?? true,
+    trackDownloads: userConfig.trackDownloads ?? true,
+    trackScroll: userConfig.trackScroll ?? true,
+    allowLocalhost: userConfig.allowLocalhost ?? true,
+    downloadExtensions: userConfig.downloadExtensions ?? DEFAULT_DOWNLOAD_EXTS,
+    beforeSend: userConfig.beforeSend,
+  };
+
+  let consentGranted = !config.consentRequired;
+  let destroyed = false;
+  let pageId = '';
+  let lastUrl = '';
+  let visibleStart = typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 0 : Date.now();
+  let accumulatedVisibleMs = 0;
+  let scrollDepths = new Set<number>();
+  let queue: TrackerPayloadEvent[] = [];
+  let routeTimer: ReturnType<typeof setTimeout> | undefined;
+  const cleanups: (() => void)[] = [];
+
+  const isDisabled = () =>
+    destroyed ||
+    !consentGranted ||
+    (typeof navigator !== 'undefined' && (navigator.doNotTrack === '1' || navigator.webdriver === true));
+
+  function getVisitorId(): string | null {
+    if (config.privacyMode === 'cookieless') return null;
+    try {
+      const key = `_baize_vid_${config.siteId}`;
+      const existing = localStorage.getItem(key);
+      if (existing && existing.length >= 16) return existing;
+      const fresh = generateId();
+      localStorage.setItem(key, fresh);
+      return fresh;
+    } catch {
+      return null;
+    }
+  }
+
+  function buildEvent(
+    type: TrackerPayloadEvent['type'],
+    extra: Partial<TrackerPayloadEvent> = {},
+  ): TrackerPayloadEvent {
+    const loc = new URL(window.location.href);
+    const utm: Partial<TrackerPayloadEvent> = {};
+    const utmSource = loc.searchParams.get('utm_source');
+    const utmMedium = loc.searchParams.get('utm_medium');
+    const utmCampaign = loc.searchParams.get('utm_campaign');
+    const utmTerm = loc.searchParams.get('utm_term');
+    const utmContent = loc.searchParams.get('utm_content');
+    if (utmSource) utm.utm_source = utmSource.slice(0, 128);
+    if (utmMedium) utm.utm_medium = utmMedium.slice(0, 128);
+    if (utmCampaign) utm.utm_campaign = utmCampaign.slice(0, 128);
+    if (utmTerm) utm.utm_term = utmTerm.slice(0, 128);
+    if (utmContent) utm.utm_content = utmContent.slice(0, 128);
+
+    // Strip ad click IDs for privacy
+    loc.searchParams.delete('gclid');
+    loc.searchParams.delete('fbclid');
+
+    return {
+      event_id: generateId(),
+      page_id: pageId || (pageId = generateId()),
+      ts: Date.now(),
+      type,
+      visitor_id: getVisitorId(),
+      url: loc.href.slice(0, 2048),
+      path: loc.pathname.slice(0, 1024),
+      referrer: (document.referrer || '').slice(0, 2048),
+      title: (document.title || '').slice(0, 256),
+      screen: `${window.screen.width}x${window.screen.height}`,
+      language: navigator.language || '',
+      ...utm,
+      ...extra,
+    };
+  }
+
+  function enqueue(type: TrackerPayloadEvent['type'], extra: Partial<TrackerPayloadEvent> = {}) {
+    if (isDisabled()) return;
+    try {
+      if (localStorage.getItem('_baize_ignore') === '1' || localStorage.getItem(`_baize_ignore_${config.siteId}`) === '1') {
+        return;
+      }
+    } catch {}
+    let payload = buildEvent(type, extra);
+    if (config.beforeSend) {
+      try {
+        const next = config.beforeSend(payload);
+        if (!next) return;
+        payload = next;
+      } catch {
+        return;
+      }
+    }
+    if (queue.length >= 200) queue.shift();
+    queue.push(payload);
+    if (queue.length >= 8) void flush();
+  }
+
+  async function flush(useBeacon = false) {
+    if (!queue.length) return;
+    const batch = queue.splice(0, 40);
+    const body = JSON.stringify({
+      protocol_version: 2,
+      site_id: config.siteId,
+      sdk: 'baize-tracker/2.0.0',
+      sent_at: Date.now(),
+      events: batch,
+    });
+    const endpoint = `${config.apiHost}/api/collect`;
+
+    if (useBeacon && typeof navigator.sendBeacon === 'function') {
+      const ok = navigator.sendBeacon(endpoint, new Blob([body], { type: 'text/plain;charset=UTF-8' }));
+      if (ok) return;
+    }
+
+    try {
+      await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        keepalive: true,
+        credentials: 'omit',
+      });
+    } catch {
+      // Silently ignore network errors to never affect host website UX
+    }
+  }
+
+  function sendHeartbeat() {
+    const now = Date.now();
+    if (visibleStart > 0) {
+      accumulatedVisibleMs += now - visibleStart;
+      visibleStart = document.visibilityState === 'hidden' ? 0 : now;
+    }
+    if (accumulatedVisibleMs >= 500 && pageId && lastUrl) {
+      enqueue('heartbeat', {
+        url: lastUrl,
+        path: new URL(lastUrl).pathname,
+        visible_ms: Math.min(accumulatedVisibleMs, 300_000),
+      });
+    }
+    accumulatedVisibleMs = 0;
+  }
+
+  function trackPageview() {
+    if (isDisabled()) return;
+    try {
+      if (localStorage.getItem('_baize_ignore') === '1' || localStorage.getItem(`_baize_ignore_${config.siteId}`) === '1') {
+        return;
+      }
+    } catch {}
+    const currentUrl = window.location.href;
+    if (currentUrl === lastUrl) return;
+    if (lastUrl) sendHeartbeat();
+    lastUrl = currentUrl;
+    pageId = generateId();
+    scrollDepths = new Set();
+    accumulatedVisibleMs = 0;
+    visibleStart = document.visibilityState === 'hidden' ? 0 : Date.now();
+
+    const is404 =
+      document.body?.hasAttribute('data-baize-404') ||
+      /\b404\b|not found|页面不存在/i.test(document.title);
+    enqueue('pageview', is404 ? { props: { status: 404 } } : {});
+  }
+
+  function listen(target: EventTarget, event: string, handler: EventListener) {
+    target.addEventListener(event, handler, { passive: true });
+    cleanups.push(() => target.removeEventListener(event, handler));
+  }
+
+  function schedulePageview() {
+    clearTimeout(routeTimer);
+    routeTimer = setTimeout(trackPageview, 80);
+  }
+
+  function setupObservers() {
+    // SPA navigation support
+    for (const method of ['pushState', 'replaceState'] as const) {
+      const original = history[method];
+      const wrapped = function (this: History, ...args: Parameters<History[typeof method]>) {
+        original.apply(this, args);
+        schedulePageview();
+      };
+      history[method] = wrapped;
+      cleanups.push(() => {
+        if (history[method] === wrapped) history[method] = original;
+      });
+    }
+    listen(window, 'popstate', schedulePageview);
+    listen(window, 'hashchange', schedulePageview);
+
+    // Visibility & unload heartbeat
+    listen(document, 'visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        sendHeartbeat();
+        visibleStart = 0;
+        void flush(true);
+      } else {
+        visibleStart = Date.now();
+      }
+    });
+    listen(window, 'pagehide', () => {
+      sendHeartbeat();
+      void flush(true);
+    });
+
+    // Scroll depth milestones
+    if (config.trackScroll) {
+      let scrollCooldown = false;
+      listen(window, 'scroll', () => {
+        if (scrollCooldown || isDisabled()) return;
+        scrollCooldown = true;
+        setTimeout(() => {
+          scrollCooldown = false;
+          const totalHeight = Math.max(document.documentElement.scrollHeight, window.innerHeight);
+          const percent = ((window.scrollY + window.innerHeight) / totalHeight) * 100;
+          for (const milestone of [25, 50, 75, 100]) {
+            if (percent >= milestone && !scrollDepths.has(milestone)) {
+              scrollDepths.add(milestone);
+              enqueue('event', { event_name: 'scroll', props: { depth: milestone } });
+            }
+          }
+        }, 250);
+      });
+    }
+
+    // Declarative events, outbound links & file downloads
+    listen(document, 'click', (e) => {
+      if (isDisabled()) return;
+    try {
+      if (localStorage.getItem('_baize_ignore') === '1' || localStorage.getItem(`_baize_ignore_${config.siteId}`) === '1') {
+        return;
+      }
+    } catch {}
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target || target.closest('[data-baize-ignore]')) return;
+
+      const customEl = target.closest('[data-baize-event]');
+      if (customEl) {
+        const name = customEl.getAttribute('data-baize-event');
+        if (name) enqueue('event', { event_name: name });
+      }
+
+      const link = target.closest('a[href]');
+      if (!link) return;
+      try {
+        const href = new URL((link as HTMLAnchorElement).href, window.location.href);
+        if (href.protocol !== 'http:' && href.protocol !== 'https:') return;
+        const cleanHref = `${href.origin}${href.pathname}`;
+        const ext = href.pathname.split('.').pop()?.toLowerCase() ?? '';
+        const isDownload = link.hasAttribute('download') || config.downloadExtensions.includes(ext);
+
+        if (config.trackDownloads && isDownload) {
+          enqueue('event', {
+            event_name: 'download',
+            props: { url: cleanHref, file: href.pathname.split('/').pop() || cleanHref },
+          });
+          void flush(true);
+        } else if (config.trackOutbound && href.hostname !== window.location.hostname) {
+          enqueue('event', {
+            event_name: 'outbound',
+            props: { url: cleanHref, host: href.hostname },
+          });
+          void flush(true);
+        }
+      } catch {
+        // Ignore malformed href
+      }
+    });
+
+    // Lightweight Core Web Vitals via native PerformanceObserver
+    if (config.trackVitals && typeof PerformanceObserver !== 'undefined') {
+      try {
+        const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+        if (nav && nav.responseStart > 0) {
+          enqueue('vitals', { vital_name: 'TTFB', vital_value: Math.round(nav.responseStart) });
+        }
+
+        let clsValue = 0;
+        const observe = (type: string, cb: (entries: PerformanceEntryList) => void) => {
+          try {
+            const po = new PerformanceObserver((list) => cb(list.getEntries()));
+            po.observe({ type, buffered: true } as PerformanceObserverInit);
+            cleanups.push(() => po.disconnect());
+          } catch {
+            // Browser does not support this entry type
+          }
+        };
+
+        observe('paint', (entries) => {
+          for (const entry of entries) {
+            if (entry.name === 'first-contentful-paint') {
+              enqueue('vitals', { vital_name: 'FCP', vital_value: Math.round(entry.startTime) });
+            }
+          }
+        });
+        observe('largest-contentful-paint', (entries) => {
+          const last = entries[entries.length - 1];
+          if (last) {
+            enqueue('vitals', { vital_name: 'LCP', vital_value: Math.round(last.startTime) });
+          }
+        });
+        observe('layout-shift', (entries) => {
+          for (const entry of entries as Array<PerformanceEntry & { hadRecentInput?: boolean; value?: number }>) {
+            if (!entry.hadRecentInput && typeof entry.value === 'number') {
+              clsValue += entry.value;
+            }
+          }
+        });
+        listen(window, 'pagehide', () => {
+          if (clsValue > 0) {
+            enqueue('vitals', { vital_name: 'CLS', vital_value: Number(clsValue.toFixed(4)) });
+          }
+        });
+      } catch {
+        // Skip vitals if unsupported
+      }
+    }
+
+    const flushTimer = setInterval(() => void flush(), 2500);
+    const heartbeatTimer = setInterval(sendHeartbeat, 15_000);
+    cleanups.push(() => {
+      clearInterval(flushTimer);
+      clearInterval(heartbeatTimer);
+    });
+  }
+
+  setupObservers();
+
+  // Fetch remote site config to synchronize privacy mode / consent settings
+  const ready = fetch(`${config.apiHost}/api/tracker/config/${encodeURIComponent(config.siteId)}`, {
+    credentials: 'omit',
+  })
+    .then(async (res) => {
+      if (!res.ok) return;
+      const remote = (await res.json()) as {
+        privacyMode?: 'standard' | 'cookieless';
+        consentRequired?: boolean;
+        vitalsEnabled?: boolean;
+      };
+      if (remote.privacyMode) config.privacyMode = remote.privacyMode;
+      if (typeof remote.consentRequired === 'boolean') {
+        config.consentRequired = config.consentRequired || remote.consentRequired;
+        if (config.consentRequired) consentGranted = false;
+      }
+      if (typeof remote.vitalsEnabled === 'boolean') config.trackVitals = remote.vitalsEnabled;
+    })
+    .catch(() => {})
+    .finally(() => {
+      if (consentGranted) trackPageview();
+    });
+
+  return {
+    ready,
+    track(eventName: string, props?: Record<string, unknown>) {
+      if (!eventName) return;
+      enqueue('event', { event_name: eventName.slice(0, 128), props: sanitizeProps(props) });
+    },
+    identify(userId: string) {
+      if (!userId || config.privacyMode === 'cookieless') return;
+      enqueue('identify', { user_id: userId.slice(0, 256) });
+    },
+    trackRevenue(amount: number, currency = 'CNY', orderId?: string) {
+      if (!Number.isFinite(amount)) return;
+      enqueue('revenue', {
+        revenue: amount,
+        currency: currency.toUpperCase().slice(0, 8),
+        order_id: orderId?.slice(0, 128),
+      });
+    },
+    grantConsent() {
+      consentGranted = true;
+      trackPageview();
+    },
+    revokeConsent() {
+      consentGranted = false;
+      queue = [];
+      try {
+        localStorage.removeItem(`_baize_vid_${config.siteId}`);
+      } catch {}
+    },
+    flush,
+    destroy() {
+      sendHeartbeat();
+      void flush(true);
+      destroyed = true;
+      clearTimeout(routeTimer);
+      for (const stop of cleanups) stop();
+    },
+  };
+}

@@ -1,1 +1,9 @@
-{"name":"@baize/tracker","version":"1.0.0","type":"module","license":"MIT","private":true,"exports":{".":"./src/index.ts","./mini-program":"./src/mini-program.ts"}}
+{
+  "name": "@baize/tracker",
+  "version": "2.0.0",
+  "description": "Lightweight privacy-first browser tracker for Baize Analytics (MIT)",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts"
+}

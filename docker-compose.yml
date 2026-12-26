@@ -1,60 +1,19 @@
 services:
-  app:
-    image: ${BAIZE_IMAGE:-baize-analytics:local}
+  baize:
     build: .
+    container_name: baize-analytics
     restart: unless-stopped
-    user: "${BAIZE_UID:-1000}:${BAIZE_GID:-1000}"
-    ports: ["127.0.0.1:${BAIZE_PORT:-3000}:3000"]
+    ports:
+      - "${PORT:-3000}:3000"
     environment:
-      DATABASE_URL: postgres://baize:${POSTGRES_PASSWORD:?Run ./install.sh first}@postgres:5432/baize
-      REDIS_URL: redis://redis:6379
-      CLICKHOUSE_URL: ${CLICKHOUSE_URL:-}
-      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
-      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-}
-      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       HOST: 0.0.0.0
       PORT: 3000
-      BAIZE_STATS_READ_DEADLINE_MS: ${BAIZE_STATS_READ_DEADLINE_MS:-120000}
-      BAIZE_STATS_READ_MAX_SELECTS: ${BAIZE_STATS_READ_MAX_SELECTS:-20000}
-      BAIZE_STATS_READ_MAX_DECODED_BYTES: ${BAIZE_STATS_READ_MAX_DECODED_BYTES:-2147483648}
       DATA_DIR: /app/data
-      KEYS_DIR: /app/keys
-      MASTER_KEY_FILE: /run/secrets/master_key
-      NPM_CONFIG_CACHE: /app/data/npm-cache
-    secrets: [master_key]
-    volumes: [app_data:/app/data, app_keys:/app/keys]
-    depends_on:
-      postgres: {condition: service_healthy}
-      redis: {condition: service_healthy}
-  postgres:
-    image: postgres:17-bookworm
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: baize
-      POSTGRES_DB: baize
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run ./install.sh first}
-    volumes: [postgres_data:/var/lib/postgresql/data]
-    healthcheck:
-      test: [CMD-SHELL, "pg_isready -U baize -d baize"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-  redis:
-    image: redis:7-bookworm
-    restart: unless-stopped
-    command: [redis-server, --appendonly, 'yes']
-    volumes: [redis_data:/data]
-    healthcheck:
-      test: [CMD, redis-cli, ping]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-secrets:
-  master_key:
-    file: ./.baize/master.key
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-true}
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+    volumes:
+      - baize_data:/app/data
+
 volumes:
-  app_keys:
-  app_data:
-  postgres_data:
-  redis_data:
+  baize_data:
