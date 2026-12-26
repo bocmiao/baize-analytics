@@ -46,6 +46,7 @@ export const collectEnvelopeSchema = z.object({
   site_id: z.string().min(1).max(128),
   sdk: z.string().max(64).optional(),
   sent_at: z.number().optional(),
+  bot_signal: z.string().max(64).optional(),
   events: z.array(collectEventSchema).min(1).max(50),
 });
 
@@ -53,7 +54,10 @@ export type CollectEnvelope = z.infer<typeof collectEnvelopeSchema>;
 
 interface SessionCacheEntry {
   sessionId: string;
-  lastTs: number;
+  lastNavTs: number;
+  dayKey: string;
+  lastPvPath?: string;
+  lastPvTs?: number;
 }
 
 export class CollectorService {
@@ -80,9 +84,19 @@ export class CollectorService {
     }
 
     const now = Date.now();
-    const botCheck = detectBot(meta.userAgent);
+    const ua = parseUserAgent(meta.userAgent);
+    const geo = extractGeoFromHeaders(meta.headers, meta.ip);
+    const firstEv = envelope.events[0];
+    const botCheck = detectBot(meta.userAgent, {
+      screen: firstEv?.screen,
+      language: (firstEv?.language || '').split(',')[0].trim(),
+      isp: geo.isp,
+      os: ua.os,
+      browser: ua.browser,
+      botSignal: envelope.bot_signal,
+    });
     if (botCheck.isBot && botCheck.category) {
-      const firstPath = normalizePath(envelope.events[0]?.path || '/');
+      const firstPath = normalizePath(firstEv?.path || '/');
       this.db.run(
         `INSERT INTO bot_hits(id, site_id, ts, bot_name, category, path, user_agent, masked_ip)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -98,8 +112,6 @@ export class CollectorService {
       return { accepted: 0, ignored: false, bot: true };
     }
 
-    const ua = parseUserAgent(meta.userAgent);
-    const geo = extractGeoFromHeaders(meta.headers, meta.ip);
     const dayKey = formatCivilDate(now, site.timezone);
     const sessionTimeoutMs = (config.sessionTimeoutMinutes || 30) * 60_000;
     const ipHash = privacyHash(site.salt_secret, 'ip', dayKey, meta.ip);
@@ -135,32 +147,74 @@ export class CollectorService {
               visitorHash,
               ts,
             );
-          } else if (ts - seen.first_seen_ts < sessionTimeoutMs) {
+          } else if (
+            ts - seen.first_seen_ts < sessionTimeoutMs ||
+            formatCivilDate(seen.first_seen_ts, site.timezone) === eventDay
+          ) {
             isNewVisitor = 1;
           }
         }
 
-        // Stitch session within inactivity window
+        // Stitch session within 30m navigation inactivity window & midnight civil boundary (51.LA parity)
+        // Passive heartbeats/vitals attach to the active session WITHOUT extending inactivity timeout forever.
+        const isNavAction =
+          ev.type === 'pageview' ||
+          ev.type === 'revenue' ||
+          ev.type === 'identify' ||
+          (ev.type === 'event' && ev.event_name !== 'scroll');
+
         const cacheKey = `${site.id}:${visitorHash}`;
         let cached = this.sessionCache.get(cacheKey);
         if (!cached) {
-          const recent = this.db.get<{ session_id: string; ts: number }>(
-            'SELECT session_id, ts FROM events WHERE site_id = ? AND visitor_hash = ? ORDER BY ts DESC LIMIT 1',
+          const recent = this.db.get<{ session_id: string; ts: number; path: string }>(
+            `SELECT session_id, ts, path FROM events
+             WHERE site_id = ? AND visitor_hash = ? AND event_type IN ('pageview', 'event', 'revenue')
+             ORDER BY ts DESC LIMIT 1`,
             site.id,
             visitorHash,
           );
-          if (recent && ts - recent.ts <= sessionTimeoutMs && ts >= recent.ts - 60_000) {
-            cached = { sessionId: recent.session_id, lastTs: recent.ts };
+          if (
+            recent &&
+            ts - recent.ts <= sessionTimeoutMs &&
+            ts >= recent.ts - 60_000 &&
+            formatCivilDate(recent.ts, site.timezone) === eventDay
+          ) {
+            cached = {
+              sessionId: recent.session_id,
+              lastNavTs: recent.ts,
+              dayKey: eventDay,
+              lastPvPath: recent.path,
+              lastPvTs: recent.ts,
+            };
           }
         }
 
+        const path = normalizePath(ev.path || (ev.url ? safePathname(ev.url) : '/'));
+
+        // Guard against rapid duplicate pageview on identical path (<2s, e.g. hydration replaceState / anchor click)
+        if (
+          ev.type === 'pageview' &&
+          cached &&
+          cached.lastPvPath === path &&
+          cached.lastPvTs &&
+          Math.abs(ts - cached.lastPvTs) < 2000
+        ) {
+          continue;
+        }
+
         let sessionId: string;
-        if (cached && ts - cached.lastTs <= sessionTimeoutMs) {
+        if (cached && cached.dayKey === eventDay && ts - cached.lastNavTs <= sessionTimeoutMs) {
           sessionId = cached.sessionId;
-          cached.lastTs = Math.max(cached.lastTs, ts);
+          if (isNavAction) {
+            cached.lastNavTs = Math.max(cached.lastNavTs, ts);
+          }
         } else {
           sessionId = newId();
-          cached = { sessionId, lastTs: ts };
+          cached = { sessionId, lastNavTs: ts, dayKey: eventDay };
+        }
+        if (ev.type === 'pageview') {
+          cached.lastPvPath = path;
+          cached.lastPvTs = ts;
         }
         this.sessionCache.set(cacheKey, cached);
         if (this.sessionCache.size > 20_000) {
@@ -168,7 +222,6 @@ export class CollectorService {
           if (firstKey) this.sessionCache.delete(firstKey);
         }
 
-        const path = normalizePath(ev.path || (ev.url ? safePathname(ev.url) : '/'));
         const source = classifyTrafficSource(
           ev.referrer,
           site.domain,

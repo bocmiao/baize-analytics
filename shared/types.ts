@@ -114,6 +114,7 @@ export interface TimeSeriesPoint {
   avgDuration: number;
   conversions: number;
   newVisitors: number;
+  isFuture?: boolean;
 }
 
 export interface BreakdownItem {
@@ -126,10 +127,22 @@ export interface BreakdownItem {
   bounceRate: number;
   avgDuration: number;
   share: number;
+  uvShare?: number;
   entries?: number;
   exits?: number;
   exitRate?: number;
   extra?: Record<string, string | number | null>;
+}
+
+export interface OverviewPeriodRow {
+  ip: number;
+  pv: number;
+  uv: number;
+  sessions: number;
+  bounceRate: number | null;
+  avgDuration: number | null;
+  newVisitors?: number;
+  returningVisitors?: number;
 }
 
 export interface TodayPulseSummary {
@@ -142,6 +155,10 @@ export interface TodayPulseSummary {
   forecastTodayPv: number;
   deltaVsYesterdaySameTime: number | null;
   progressPercent: number;
+  today: OverviewPeriodRow;
+  yesterday: OverviewPeriodRow;
+  forecast: OverviewPeriodRow;
+  yesterdaySameTime: OverviewPeriodRow;
 }
 
 export interface SiteAnnotation {
@@ -201,6 +218,8 @@ export interface OverviewResponse {
   todayPulse: TodayPulseSummary;
   annotations: SiteAnnotation[];
   topPages: BreakdownItem[];
+  entryPages: BreakdownItem[];
+  topReferrers: BreakdownItem[];
   topSources: BreakdownItem[];
   topCountries: BreakdownItem[];
   topRegions: BreakdownItem[];

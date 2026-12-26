@@ -21,6 +21,9 @@ const SEARCH_ENGINES: Array<{ match: RegExp; name: string }> = [
   { match: /(^|\.)baidu\.com$/i, name: '百度' },
   { match: /(^|\.)sogou\.com$/i, name: '搜狗' },
   { match: /(^|\.)so\.com$/i, name: '360搜索' },
+  { match: /(^|\.)so\.qq\.com$/i, name: '微信/QQ搜索' },
+  { match: /(^|\.)sm\.cn$/i, name: '神马搜索' },
+  { match: /(^|\.)toutiao\.com$/i, name: '头条搜索' },
   { match: /(^|\.)duckduckgo\.com$/i, name: 'DuckDuckGo' },
   { match: /(^|\.)yandex\./i, name: 'Yandex' },
   { match: /(^|\.)yahoo\./i, name: 'Yahoo' },
@@ -32,11 +35,17 @@ const AI_ASSISTANTS: Array<{ match: RegExp; name: string }> = [
   { match: /(^|\.)perplexity\.ai$/i, name: 'Perplexity' },
   { match: /(^|\.)claude\.ai$/i, name: 'Claude' },
   { match: /(^|\.)gemini\.google\.com$/i, name: 'Gemini' },
+  { match: /(^|\.)meta\.ai$/i, name: 'Meta AI' },
+  { match: /(^|\.)grok\.com$/i, name: 'Grok' },
   { match: /(^|\.)kimi\.moonshot\.cn$|(^|\.)kimi\.ai$/i, name: 'Kimi' },
-  { match: /(^|\.)chat\.deepseek\.com$/i, name: 'DeepSeek' },
+  { match: /(^|\.)chat\.deepseek\.com$|(^|\.)deepseek\.com$/i, name: 'DeepSeek' },
   { match: /(^|\.)doubao\.com$/i, name: '豆包' },
+  { match: /(^|\.)yuanbao\.tencent\.com$|(^|\.)ima\.qq\.com$/i, name: '腾讯元宝' },
+  { match: /(^|\.)yiyan\.baidu\.com$|(^|\.)wenxin\.baidu\.com$/i, name: '文心一言' },
+  { match: /(^|\.)tongyi\.aliyun\.com$|(^|\.)qianwen\.com$/i, name: '通义千问' },
   { match: /(^|\.)metaso\.cn$/i, name: '秘塔搜索' },
   { match: /(^|\.)copilot\.microsoft\.com$/i, name: 'Copilot' },
+  { match: /(^|\.)poe\.com$/i, name: 'Poe' },
 ];
 
 const SOCIAL_NETWORKS: Array<{ match: RegExp; name: string }> = [
@@ -60,23 +69,25 @@ export interface ParsedUA {
   browserVersion: string;
   os: string;
   osVersion: string;
-  device: 'desktop' | 'mobile' | 'tablet';
+  device: 'desktop' | 'mobile' | 'tablet' | 'other';
 }
 
 export function parseUserAgent(ua: string): ParsedUA {
   if (!ua) {
-    return { browser: 'Unknown', browserVersion: '', os: 'Unknown', osVersion: '', device: 'desktop' };
+    return { browser: 'Unknown', browserVersion: '', os: 'Unknown', osVersion: '', device: 'other' };
   }
   const parser = new UAParser(ua);
   const browser = parser.getBrowser();
   const os = parser.getOS();
   const device = parser.getDevice();
 
-  let deviceType: 'desktop' | 'mobile' | 'tablet' = 'desktop';
+  let deviceType: 'desktop' | 'mobile' | 'tablet' | 'other' = 'desktop';
   if (device.type === 'mobile') deviceType = 'mobile';
   else if (device.type === 'tablet') deviceType = 'tablet';
+  else if (device.type && ['smarttv', 'wearable', 'console', 'embedded'].includes(device.type)) deviceType = 'other';
   else if (/mobile|android|iphone/i.test(ua) && !/ipad|tablet/i.test(ua)) deviceType = 'mobile';
   else if (/ipad|tablet/i.test(ua)) deviceType = 'tablet';
+  else if (!browser.name && !os.name) deviceType = 'other';
 
   return {
     browser: browser.name || 'Unknown',
@@ -93,7 +104,19 @@ export interface BotCheckResult {
   category: 'ai' | 'search' | 'bot' | null;
 }
 
-export function detectBot(ua: string): BotCheckResult {
+export interface BotEnvHints {
+  screen?: string;
+  language?: string;
+  isp?: string;
+  os?: string;
+  browser?: string;
+  botSignal?: string;
+}
+
+const DATACENTER_ISP_RE =
+  /Cloudflare|Tencent Building|Tencent Cloud|Alibaba|Aliyun|Amazon|AWS|Microsoft Corporation|Google Cloud|DigitalOcean|Linode|Akamai|Vultr|Choopa|Hetzner|OVH|Fastly|Datacamp|Cogent|Scaleway|Contabo/i;
+
+export function detectBot(ua: string, hints?: BotEnvHints): BotCheckResult {
   if (!ua) return { isBot: false, botName: '', category: null };
   const lower = ua.toLowerCase();
   for (const rule of botRulesData.rules) {
@@ -101,6 +124,32 @@ export function detectBot(ua: string): BotCheckResult {
       return { isBot: true, botName: rule.name, category: rule.category };
     }
   }
+
+  if (hints) {
+    if (hints.botSignal) {
+      return { isBot: true, botName: 'Headless Browser', category: 'bot' };
+    }
+    const screen = (hints.screen || '').trim();
+    const lang = (hints.language || '').trim();
+    const isp = (hints.isp || '').trim();
+
+    // Chromium default unconfigured headless screen size
+    if (screen === '800x600' || screen === '0x0') {
+      return { isBot: true, botName: 'Headless Chromium', category: 'bot' };
+    }
+    // Stealth headless render spider pool (1280x1200 synthetic viewport + en-US)
+    if (screen === '1280x1200' && /^en(-US)?$/i.test(lang)) {
+      return { isBot: true, botName: 'Stealth Render Spider', category: 'search' };
+    }
+    // Cloud/IDC headless Linux Chrome scrapers
+    if (hints.os === 'Linux' && hints.browser === 'Chrome' && DATACENTER_ISP_RE.test(isp)) {
+      return { isBot: true, botName: 'Cloud Headless Scraper', category: 'bot' };
+    }
+    if (/Tencent Building|Fastly,\s*Inc|Datacamp Limited/i.test(isp) && /^en(-US)?$/i.test(lang)) {
+      return { isBot: true, botName: 'Cloud Render Bot', category: 'bot' };
+    }
+  }
+
   return { isBot: false, botName: '', category: null };
 }
 
@@ -124,14 +173,15 @@ export function classifyTrafficSource(
   if (referrer) {
     try {
       const parsed = new URL(referrer);
-      referrerHost = parsed.hostname.toLowerCase().replace(/^www\./, '');
+      referrerHost = parsed.hostname.toLowerCase();
     } catch {
       referrerHost = '';
     }
   }
 
   const normalizedSite = siteDomain.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
-  if (referrerHost && (referrerHost === normalizedSite || referrerHost.endsWith(`.${normalizedSite}`))) {
+  const bareRef = referrerHost.replace(/^www\./, '');
+  if (referrerHost && (bareRef === normalizedSite || bareRef.endsWith(`.${normalizedSite}`))) {
     referrerHost = '';
   }
 

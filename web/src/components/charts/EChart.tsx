@@ -59,6 +59,7 @@ export function TrendAreaChart({
   previousValues,
   seriesName,
   previousName = '上一周期',
+  showLegend = false,
   height = 290,
   chartType = 'area',
   annotations,
@@ -66,10 +67,11 @@ export function TrendAreaChart({
   onPointClick,
 }: {
   labels: string[];
-  values: number[];
-  previousValues?: number[] | null;
+  values: Array<number | null>;
+  previousValues?: Array<number | null> | null;
   seriesName: string;
   previousName?: string;
+  showLegend?: boolean;
   height?: number;
   chartType?: 'area' | 'bar';
   annotations?: Array<{ date: string; title: string; category: string }>;
@@ -79,7 +81,7 @@ export function TrendAreaChart({
   const { theme } = useApp();
   const isDark = theme === 'dark';
   const accent = isDark ? '#38bdf8' : '#0b69ff';
-  const prevColor = isDark ? '#64748b' : '#94a3b8';
+  const prevColor = isDark ? '#fb923c' : '#f59e0b';
   const gridLine = isDark ? 'rgba(148,163,184,0.1)' : 'rgba(15,23,42,0.06)';
   const axisText = isDark ? '#94a3b8' : '#64748b';
 
@@ -183,7 +185,19 @@ export function TrendAreaChart({
     animationDurationUpdate: 380,
     animationEasing: 'cubicOut',
     animationEasingUpdate: 'cubicOut',
-    grid: { top: 26, right: 20, bottom: 28, left: 16, containLabel: true },
+    legend:
+      showLegend && previousValues && previousValues.length
+        ? {
+            top: 0,
+            right: 8,
+            icon: 'roundRect',
+            itemWidth: 12,
+            itemHeight: 3,
+            textStyle: { color: axisText, fontSize: 11.5 },
+            data: [seriesName, previousName],
+          }
+        : undefined,
+    grid: { top: showLegend && previousValues?.length ? 34 : 24, right: 20, bottom: 28, left: 16, containLabel: true },
     tooltip: {
       trigger: 'axis',
       backgroundColor: isDark ? '#182235' : '#ffffff',
@@ -451,10 +465,12 @@ function normalizeChinaRegionName(raw: string): string {
 export function ChinaGeoMap({
   data,
   height = 340,
+  unitLabel = '访客数',
   onSelectRegion,
 }: {
   data: Array<{ name: string; value: number }>;
   height?: number;
+  unitLabel?: string;
   onSelectRegion?: (name: string) => void;
 }) {
   const { theme } = useApp();
@@ -495,7 +511,7 @@ export function ChinaGeoMap({
       textStyle: { color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 12 },
       formatter: (params: unknown) => {
         const p = params as { name?: string; value?: number };
-        const val = Number.isFinite(p.value) ? `${p.value?.toLocaleString()} PV` : '暂无访问';
+        const val = Number.isFinite(p.value) ? `${unitLabel}：<b>${p.value?.toLocaleString()}</b>` : '暂无访问';
         return `<div style="font-weight:600">${p.name || ''}</div><div>${val}</div>`;
       },
     },

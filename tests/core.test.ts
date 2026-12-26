@@ -40,18 +40,43 @@ describe('Crypto & Privacy Utilities', () => {
 });
 
 describe('Traffic Parser & Bot Detection', () => {
-  it('classifies AI assistants, search engines, social, paid, and self-referrals', () => {
+  it('classifies AI assistants, search engines, social, paid, and self-referrals while preserving exact subdomains', () => {
     expect(classifyTrafficSource('https://chatgpt.com/c/123', 'example.com')).toMatchObject({
       channel: 'ai',
       searchEngine: 'ChatGPT',
     });
+    expect(classifyTrafficSource('https://l.meta.ai/', 'allagent.wiki')).toMatchObject({
+      channel: 'ai',
+      referrerHost: 'l.meta.ai',
+      searchEngine: 'Meta AI',
+    });
+    expect(classifyTrafficSource('https://so.qq.com/s?q=agent', 'allagent.wiki')).toMatchObject({
+      channel: 'search',
+      referrerHost: 'so.qq.com',
+      searchEngine: '微信/QQ搜索',
+    });
+    expect(classifyTrafficSource('https://www.bing.com/search?q=baize', 'allagent.wiki')).toMatchObject({
+      channel: 'search',
+      referrerHost: 'www.bing.com',
+      searchEngine: 'Bing',
+    });
+    expect(classifyTrafficSource('https://cn.bing.com/search?q=baize', 'allagent.wiki')).toMatchObject({
+      channel: 'search',
+      referrerHost: 'cn.bing.com',
+      searchEngine: 'Bing',
+    });
     expect(classifyTrafficSource('https://www.google.com/search?q=baize', 'example.com')).toMatchObject({
       channel: 'search',
+      referrerHost: 'www.google.com',
       searchEngine: 'Google',
     });
     expect(classifyTrafficSource('https://github.com/bocmiao/baize-analytics', 'example.com')).toMatchObject({
       channel: 'social',
       referrerHost: 'github.com',
+    });
+    expect(classifyTrafficSource('https://www.example.com/post', 'example.com')).toMatchObject({
+      channel: 'direct',
+      referrerHost: '',
     });
     expect(classifyTrafficSource('https://blog.example.com/post', 'example.com')).toMatchObject({
       channel: 'direct',
@@ -62,7 +87,7 @@ describe('Traffic Parser & Bot Detection', () => {
     });
   });
 
-  it('detects AI crawlers, search bots, and normal browsers accurately', () => {
+  it('detects AI crawlers, search bots, headless stealth spiders, and normal browsers accurately', () => {
     expect(detectBot('Mozilla/5.0 AppleWebKit/537.36 (compatible; GPTBot/1.2)')).toMatchObject({
       isBot: true,
       category: 'ai',
@@ -72,7 +97,23 @@ describe('Traffic Parser & Bot Detection', () => {
       category: 'search',
     });
     expect(
-      detectBot('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'),
+      detectBot('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36', {
+        screen: '1280x1200',
+        language: 'en-US',
+      }),
+    ).toMatchObject({ isBot: true, category: 'search' });
+    expect(
+      detectBot('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/150.0.0.0 Safari/537.36', {
+        screen: '800x600',
+        language: 'en-US',
+      }),
+    ).toMatchObject({ isBot: true, category: 'bot' });
+    expect(
+      detectBot('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36', {
+        screen: '1920x1080',
+        language: 'zh-CN',
+        isp: '中国电信',
+      }),
     ).toMatchObject({ isBot: false });
   });
 

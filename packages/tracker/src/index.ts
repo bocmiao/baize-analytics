@@ -108,6 +108,8 @@ export function createTracker(userConfig: TrackerConfig) {
   let destroyed = false;
   let pageId = '';
   let lastUrl = '';
+  let lastRouteKey = '';
+  let lastActivityTs = Date.now();
   let visibleStart = typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 0 : Date.now();
   let accumulatedVisibleMs = 0;
   let scrollDepths = new Set<number>();
@@ -115,10 +117,50 @@ export function createTracker(userConfig: TrackerConfig) {
   let routeTimer: ReturnType<typeof setTimeout> | undefined;
   const cleanups: (() => void)[] = [];
 
+  function detectBotSignal(): string | undefined {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') return undefined;
+    if (navigator.webdriver === true) return 'webdriver';
+    const w = window as unknown as Record<string, unknown>;
+    if (
+      w._phantom ||
+      w.__nightmare ||
+      w.callPhantom ||
+      w.__playwright ||
+      w.__pwInitScripts ||
+      w.domAutomation ||
+      w.domAutomationController
+    ) {
+      return 'automation_global';
+    }
+    if (/HeadlessChrome|PhantomJS/i.test(navigator.userAgent || '')) return 'headless_ua';
+    if (window.outerWidth === 0 && window.outerHeight === 0) return 'zero_outer_window';
+    if (window.screen?.width === 800 && window.screen?.height === 600 && /Linux|X11/i.test(navigator.userAgent || '')) {
+      return 'headless_800x600';
+    }
+    return undefined;
+  }
+
+  const botSignal = detectBotSignal();
+
   const isDisabled = () =>
     destroyed ||
     !consentGranted ||
-    (typeof navigator !== 'undefined' && (navigator.doNotTrack === '1' || navigator.webdriver === true));
+    (typeof navigator !== 'undefined' && navigator.doNotTrack === '1');
+
+  function computeRouteKey(href: string): string {
+    try {
+      const u = new URL(href);
+      let p = u.pathname || '/';
+      if (p.length > 1 && p.endsWith('/')) p = p.slice(0, -1);
+      u.searchParams.delete('gclid');
+      u.searchParams.delete('fbclid');
+      const qs = u.searchParams.toString();
+      const spaHash = u.hash && u.hash.startsWith('#/') ? u.hash : '';
+      return `${p}${qs ? `?${qs}` : ''}${spaHash}`;
+    } catch {
+      return href;
+    }
+  }
 
   function getVisitorId(): string | null {
     if (config.privacyMode === 'cookieless') return null;
@@ -200,8 +242,9 @@ export function createTracker(userConfig: TrackerConfig) {
     const body = JSON.stringify({
       protocol_version: 2,
       site_id: config.siteId,
-      sdk: 'baize-tracker/2.0.0',
+      sdk: 'baize-tracker/2.1.0',
       sent_at: Date.now(),
+      ...(botSignal ? { bot_signal: botSignal } : {}),
       events: batch,
     });
     const endpoint = `${config.apiHost}/api/collect`;
@@ -226,11 +269,14 @@ export function createTracker(userConfig: TrackerConfig) {
 
   function sendHeartbeat() {
     const now = Date.now();
+    const isIdle = now - lastActivityTs > 60_000;
     if (visibleStart > 0) {
-      accumulatedVisibleMs += now - visibleStart;
-      visibleStart = document.visibilityState === 'hidden' ? 0 : now;
+      if (!isIdle) {
+        accumulatedVisibleMs += Math.min(now - visibleStart, 60_000);
+      }
+      visibleStart = document.visibilityState === 'hidden' || isIdle ? 0 : now;
     }
-    if (accumulatedVisibleMs >= 500 && pageId && lastUrl) {
+    if (accumulatedVisibleMs >= 1000 && pageId && lastUrl) {
       enqueue('heartbeat', {
         url: lastUrl,
         path: new URL(lastUrl).pathname,
@@ -248,9 +294,12 @@ export function createTracker(userConfig: TrackerConfig) {
       }
     } catch {}
     const currentUrl = window.location.href;
-    if (currentUrl === lastUrl) return;
+    const currentKey = computeRouteKey(currentUrl);
+    if (currentKey === lastRouteKey) return;
     if (lastUrl) sendHeartbeat();
     lastUrl = currentUrl;
+    lastRouteKey = currentKey;
+    lastActivityTs = Date.now();
     pageId = generateId();
     scrollDepths = new Set();
     accumulatedVisibleMs = 0;
@@ -260,6 +309,8 @@ export function createTracker(userConfig: TrackerConfig) {
       document.body?.hasAttribute('data-baize-404') ||
       /\b404\b|not found|页面不存在/i.test(document.title);
     enqueue('pageview', is404 ? { props: { status: 404 } } : {});
+    // Flush pageviews immediately so short bounce visits never lose their pageview
+    void flush();
   }
 
   function listen(target: EventTarget, event: string, handler: EventListener) {
@@ -286,7 +337,20 @@ export function createTracker(userConfig: TrackerConfig) {
       });
     }
     listen(window, 'popstate', schedulePageview);
-    listen(window, 'hashchange', schedulePageview);
+    listen(window, 'hashchange', () => {
+      if (window.location.hash.startsWith('#/')) schedulePageview();
+    });
+
+    const markActive = () => {
+      const now = Date.now();
+      lastActivityTs = now;
+      if (visibleStart === 0 && document.visibilityState !== 'hidden') {
+        visibleStart = now;
+      }
+    };
+    listen(window, 'pointerdown', markActive);
+    listen(window, 'keydown', markActive);
+    listen(window, 'touchstart', markActive);
 
     // Visibility & unload heartbeat
     listen(document, 'visibilitychange', () => {
@@ -295,6 +359,7 @@ export function createTracker(userConfig: TrackerConfig) {
         visibleStart = 0;
         void flush(true);
       } else {
+        lastActivityTs = Date.now();
         visibleStart = Date.now();
       }
     });
@@ -307,6 +372,8 @@ export function createTracker(userConfig: TrackerConfig) {
     if (config.trackScroll) {
       let scrollCooldown = false;
       listen(window, 'scroll', () => {
+        lastActivityTs = Date.now();
+        if (visibleStart === 0 && document.visibilityState !== 'hidden') visibleStart = Date.now();
         if (scrollCooldown || isDisabled()) return;
         scrollCooldown = true;
         setTimeout(() => {
@@ -424,9 +491,13 @@ export function createTracker(userConfig: TrackerConfig) {
     });
   }
 
+  // Record initial pageview immediately (51.LA parity: no preflight RTT blocking initial PV)
+  if (consentGranted) {
+    trackPageview();
+  }
   setupObservers();
 
-  // Fetch remote site config to synchronize privacy mode / consent settings
+  // Synchronize remote site config in background
   const ready = fetch(`${config.apiHost}/api/tracker/config/${encodeURIComponent(config.siteId)}`, {
     credentials: 'omit',
   })
@@ -440,13 +511,15 @@ export function createTracker(userConfig: TrackerConfig) {
       if (remote.privacyMode) config.privacyMode = remote.privacyMode;
       if (typeof remote.consentRequired === 'boolean') {
         config.consentRequired = config.consentRequired || remote.consentRequired;
-        if (config.consentRequired) consentGranted = false;
+        if (config.consentRequired && !userConfig.consentRequired) {
+          consentGranted = false;
+        }
       }
       if (typeof remote.vitalsEnabled === 'boolean') config.trackVitals = remote.vitalsEnabled;
     })
     .catch(() => {})
     .finally(() => {
-      if (consentGranted) trackPageview();
+      if (consentGranted && !lastRouteKey) trackPageview();
     });
 
   return {

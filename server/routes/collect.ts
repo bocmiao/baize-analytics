@@ -37,7 +37,7 @@ export function registerCollectRoutes(app: FastifyInstance, services: AppService
     const content = readFileSync(trackerPath, 'utf8');
     return reply
       .header('Access-Control-Allow-Origin', '*')
-      .header('Cache-Control', 'public, max-age=3600')
+      .header('Cache-Control', 'public, max-age=300')
       .type('application/javascript; charset=utf-8')
       .send(content);
   });

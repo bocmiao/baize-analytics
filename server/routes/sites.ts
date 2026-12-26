@@ -88,14 +88,14 @@ export function registerSiteRoutes(app: FastifyInstance, services: AppServices) 
       }>(
         `SELECT
            SUM(CASE WHEN ts >= ? AND event_type = 'pageview' THEN 1 ELSE 0 END) AS today_pv,
-           COUNT(DISTINCT CASE WHEN ts >= ? THEN visitor_hash END) AS today_uv,
-           COUNT(DISTINCT CASE WHEN ts >= ? THEN ip_hash END) AS today_ip,
+           COUNT(DISTINCT CASE WHEN ts >= ? AND event_type = 'pageview' THEN visitor_hash END) AS today_uv,
+           COUNT(DISTINCT CASE WHEN ts >= ? AND event_type = 'pageview' THEN ip_hash END) AS today_ip,
            SUM(CASE WHEN ts >= ? AND ts < ? AND event_type = 'pageview' THEN 1 ELSE 0 END) AS yest_pv,
-           COUNT(DISTINCT CASE WHEN ts >= ? AND ts < ? THEN visitor_hash END) AS yest_uv,
-           COUNT(DISTINCT CASE WHEN ts >= ? AND ts < ? THEN ip_hash END) AS yest_ip,
+           COUNT(DISTINCT CASE WHEN ts >= ? AND ts < ? AND event_type = 'pageview' THEN visitor_hash END) AS yest_uv,
+           COUNT(DISTINCT CASE WHEN ts >= ? AND ts < ? AND event_type = 'pageview' THEN ip_hash END) AS yest_ip,
            SUM(CASE WHEN ts >= ? AND event_type = 'pageview' THEN 1 ELSE 0 END) AS month_pv,
-           COUNT(DISTINCT CASE WHEN ts >= ? THEN visitor_hash END) AS month_uv,
-           COUNT(DISTINCT CASE WHEN ts >= ? THEN ip_hash END) AS month_ip
+           COUNT(DISTINCT CASE WHEN ts >= ? AND event_type = 'pageview' THEN visitor_hash END) AS month_uv,
+           COUNT(DISTINCT CASE WHEN ts >= ? AND event_type = 'pageview' THEN ip_hash END) AS month_ip
          FROM events
          WHERE site_id = ? AND ts >= ?`,
         todayStartMs,

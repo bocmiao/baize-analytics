@@ -149,17 +149,71 @@ describe('Baize v2 Full-Stack API Integration', () => {
     });
     expect(overviewRes.statusCode).toBe(200);
     const overview = overviewRes.json() as {
-      totals: { pv: number; uv: number; sessions: number };
-      todayPulse: { todayPv: number; forecastTodayPv: number };
+      totals: { pv: number; uv: number; sessions: number; bounceRate: number };
+      todayPulse: {
+        todayPv: number;
+        forecastTodayPv: number;
+        today: { ip: number; pv: number; uv: number; sessions: number };
+      };
+      topReferrers: Array<{ key: string; uv: number }>;
+      entryPages: Array<{ key: string; entries?: number }>;
       topSources: Array<{ key: string }>;
       topRegions: Array<{ key: string }>;
     };
     expect(overview.totals.pv).toBe(2);
     expect(overview.totals.uv).toBe(1);
     expect(overview.totals.sessions).toBe(1);
+    expect(overview.totals.bounceRate).toBe(0);
     expect(overview.todayPulse.todayPv).toBeGreaterThanOrEqual(2);
+    expect(overview.todayPulse.today.pv).toBeGreaterThanOrEqual(2);
+    expect(overview.topReferrers.some((r) => r.key === 'chatgpt.com' && r.uv === 1)).toBe(true);
+    expect(overview.entryPages[0]?.key).toBe('/');
     expect(overview.topSources.some((s) => s.key === 'ai')).toBe(true);
     expect(overview.topRegions[0]?.key).toBe('浙江');
+
+    // Stealth 1280x1200 spider & 0-PV orphan scroll should NOT inflate human UV or lower 1-page bounce rate
+    const stealthRes = await app.inject({
+      method: 'POST',
+      url: '/api/collect',
+      headers: {
+        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/145.0.0.0 Safari/537.36',
+      },
+      payload: {
+        site_id: siteId,
+        events: [{ type: 'pageview', path: '/skills/foo', screen: '1280x1200', language: 'en-US' }],
+      },
+    });
+    expect(stealthRes.statusCode).toBe(204);
+
+    // Single-page reader who scrolls 50% and sends heartbeat should count as bounced (51.LA parity)
+    const bounceRes = await app.inject({
+      method: 'POST',
+      url: '/api/collect',
+      headers: {
+        'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Mobile/15E148 Safari/604.1',
+      },
+      payload: {
+        site_id: siteId,
+        events: [
+          { event_id: 'ev-b1', ts: now - 15_000, type: 'pageview', visitor_id: 'visitor-beta-single-page', path: '/blog/post-1' },
+          { event_id: 'ev-b2', ts: now - 12_000, type: 'event', event_name: 'scroll', visitor_id: 'visitor-beta-single-page', path: '/blog/post-1', props: { depth: 50 } },
+          { event_id: 'ev-b3', ts: now - 2_000, type: 'heartbeat', visitor_id: 'visitor-beta-single-page', path: '/blog/post-1', visible_ms: 13_000 },
+        ],
+      },
+    });
+    expect(bounceRes.statusCode).toBe(202);
+
+    const overviewAfter = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/sites/${siteId}/analytics/overview`,
+        headers: { cookie: cookieHeader },
+      })
+    ).json() as { totals: { pv: number; uv: number; sessions: number; bounceRate: number } };
+    expect(overviewAfter.totals.pv).toBe(3);
+    expect(overviewAfter.totals.uv).toBe(2);
+    expect(overviewAfter.totals.sessions).toBe(2);
+    expect(overviewAfter.totals.bounceRate).toBe(0.5);
 
     // Page detail inspector check
     const detailRes = await app.inject({

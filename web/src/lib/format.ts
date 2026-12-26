@@ -10,10 +10,19 @@ export function formatCompact(n: number | null | undefined): string {
   return Math.round(n).toLocaleString();
 }
 
-export function formatPercent(ratio: number | null | undefined, alreadyPercent = false): string {
+export function formatPercent(ratio: number | null | undefined, alreadyPercent = false, decimals = 2): string {
   if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) return '—';
   const pct = alreadyPercent ? ratio : ratio * 100;
-  return `${pct.toFixed(1)}%`;
+  return `${pct.toFixed(decimals)}%`;
+}
+
+export function formatDurationClock(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return '—';
+  const total = Math.max(0, Math.round(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 export function formatDuration(seconds: number | null | undefined, lang: 'zh' | 'en' = 'zh'): string {
@@ -103,11 +112,62 @@ export function channelLabel(key: string, lang: 'zh' | 'en' = 'zh'): string {
 }
 
 const DEVICE_NAMES: Record<string, { zh: string; en: string }> = {
-  desktop: { zh: '桌面端', en: 'Desktop' },
+  desktop: { zh: '电脑端', en: 'Desktop' },
   mobile: { zh: '移动端', en: 'Mobile' },
   tablet: { zh: '平板', en: 'Tablet' },
+  other: { zh: '其他', en: 'Other' },
 };
 
 export function deviceLabel(key: string, lang: 'zh' | 'en' = 'zh'): string {
   return DEVICE_NAMES[key]?.[lang] ?? key;
+}
+
+const CHINA_PROVINCE_DISPLAY: Record<string, string> = {
+  北京: '北京市',
+  天津: '天津市',
+  上海: '上海市',
+  重庆: '重庆市',
+  河北: '河北省',
+  山西: '山西省',
+  辽宁: '辽宁省',
+  吉林: '吉林省',
+  黑龙江: '黑龙江省',
+  江苏: '江苏省',
+  浙江: '浙江省',
+  安徽: '安徽省',
+  福建: '福建省',
+  江西: '江西省',
+  山东: '山东省',
+  河南: '河南省',
+  湖北: '湖北省',
+  湖南: '湖南省',
+  广东: '广东省',
+  海南: '海南省',
+  四川: '四川省',
+  贵州: '贵州省',
+  云南: '云南省',
+  陕西: '陕西省',
+  甘肃: '甘肃省',
+  青海: '青海省',
+  台湾: '台湾省',
+  内蒙古: '内蒙古自治区',
+  广西: '广西壮族自治区',
+  西藏: '西藏自治区',
+  宁夏: '宁夏回族自治区',
+  新疆: '新疆维吾尔自治区',
+  香港: '中国香港',
+  澳门: '中国澳门',
+};
+
+export function isChinaProvinceKey(region: string, country?: string | null): boolean {
+  if (country && country.toUpperCase() === 'CN') return true;
+  const cleaned = region.replace(/(省|市|壮族自治区|回族自治区|维吾尔自治区|自治区|特别行政区)$/u, '').trim();
+  return Boolean(CHINA_PROVINCE_DISPLAY[cleaned]);
+}
+
+export function provinceLabel(region: string, lang: 'zh' | 'en' = 'zh'): string {
+  if (!region || region === 'Unknown') return lang === 'en' ? 'Unknown' : '未知省份';
+  if (lang === 'en') return region;
+  const cleaned = region.replace(/(省|市|壮族自治区|回族自治区|维吾尔自治区|自治区|特别行政区)$/u, '').trim();
+  return CHINA_PROVINCE_DISPLAY[cleaned] ?? region;
 }

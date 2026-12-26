@@ -9,6 +9,7 @@ import type {
   KpiDelta,
   KpiSummary,
   LocalInsight,
+  OverviewPeriodRow,
   OverviewResponse,
   PageDetailResponse,
   RealtimeResponse,
@@ -162,9 +163,12 @@ interface SessionAggregate {
   isNew: boolean;
   startTs: number;
   endTs: number;
+  lastNavTs: number;
+  navDurationMs: number;
   visibleMs: number;
   pageviews: number;
   events: number;
+  businessEvents: number;
   entryPath: string;
   exitPath: string;
   channel: string;
@@ -196,8 +200,12 @@ function buildFilterWhere(
     params.push(filters.channel);
   }
   if (filters.referrer) {
-    clauses.push('referrer_host = ?');
-    params.push(filters.referrer);
+    if (filters.referrer === '(direct)' || filters.referrer === '(直接访问)' || filters.referrer === '直接输入网址访问') {
+      clauses.push("referrer_host = ''");
+    } else {
+      clauses.push('referrer_host = ?');
+      params.push(filters.referrer);
+    }
   }
   if (filters.country) {
     clauses.push('country = ?');
@@ -248,36 +256,62 @@ function buildFilterWhere(
   return { sql: clauses.join(' AND '), params };
 }
 
-function summarizeSessions(rows: EventRow[]): {
+const SESSION_INACTIVITY_MS = 30 * 60_000;
+const PASSIVE_AUTO_EVENTS = new Set(['scroll', 'outbound', 'download']);
+
+function summarizeSessions(rows: EventRow[], timezone = 'Asia/Shanghai'): {
   sessions: Map<string, SessionAggregate>;
+  rowSessionIds: Map<string, string>;
   kpi: KpiSummary;
 } {
   const sessions = new Map<string, SessionAggregate>();
-  const visitors = new Set<string>();
-  const newVisitors = new Set<string>();
-  const ips = new Set<string>();
+  const rowSessionIds = new Map<string, string>();
+  const visitorLatestSession = new Map<string, { sid: string; lastNavTs: number; dayKey: string; seq: number }>();
+  const hasAnyPageview = rows.some((r) => r.event_type === 'pageview');
+
   let pv = 0;
   let revenue = 0;
 
   for (const r of rows) {
     if (r.event_type === 'vitals' || r.event_type === 'identify') continue;
-    visitors.add(r.visitor_hash);
-    if (r.is_new_visitor) newVisitors.add(r.visitor_hash);
-    if (r.ip_hash) ips.add(r.ip_hash);
     if (r.event_type === 'revenue') revenue += Number(r.revenue || 0);
 
-    let s = sessions.get(r.session_id);
+    const isNav =
+      r.event_type === 'pageview' ||
+      r.event_type === 'revenue' ||
+      (r.event_type === 'event' && !PASSIVE_AUTO_EVENTS.has(r.event_name || ''));
+    const dayKey = formatCivilDate(r.ts, timezone);
+
+    // Split virtual sessions if navigation inactivity exceeds 30m or crosses midnight (51.LA parity)
+    let vState = visitorLatestSession.get(r.visitor_hash);
+    if (!vState) {
+      vState = { sid: r.session_id, lastNavTs: r.ts, dayKey, seq: 0 };
+      visitorLatestSession.set(r.visitor_hash, vState);
+    } else if (isNav && (r.ts - vState.lastNavTs > SESSION_INACTIVITY_MS || vState.dayKey !== dayKey)) {
+      vState.seq++;
+      vState.sid = `${r.session_id}#${vState.seq}`;
+      vState.lastNavTs = r.ts;
+      vState.dayKey = dayKey;
+    }
+
+    const effectiveSid = vState.sid;
+    rowSessionIds.set(r.id, effectiveSid);
+
+    let s = sessions.get(effectiveSid);
     if (!s) {
       s = {
-        sessionId: r.session_id,
+        sessionId: effectiveSid,
         visitorHash: r.visitor_hash,
         ipHash: r.ip_hash,
         isNew: Boolean(r.is_new_visitor),
         startTs: r.ts,
         endTs: r.ts,
+        lastNavTs: r.ts,
+        navDurationMs: 0,
         visibleMs: 0,
         pageviews: 0,
         events: 0,
+        businessEvents: 0,
         entryPath: r.path,
         exitPath: r.path,
         channel: r.channel,
@@ -290,39 +324,73 @@ function summarizeSessions(rows: EventRow[]): {
         durationSec: 0,
         bounced: true,
       };
-      sessions.set(r.session_id, s);
+      sessions.set(effectiveSid, s);
     }
 
-    if (r.ts < s.startTs) {
-      s.startTs = r.ts;
-      if (r.event_type === 'pageview') s.entryPath = r.path;
-    }
-    if (r.ts >= s.endTs) {
-      s.endTs = r.ts;
-      if (r.event_type === 'pageview') s.exitPath = r.path;
-    }
+    if (r.is_new_visitor) s.isNew = true;
 
     if (r.event_type === 'pageview') {
+      if (s.pageviews === 0) {
+        s.startTs = r.ts;
+        s.lastNavTs = r.ts;
+        s.entryPath = r.path;
+        s.channel = r.channel;
+        s.referrerHost = r.referrer_host;
+      } else if (r.ts >= s.lastNavTs) {
+        s.navDurationMs += Math.min(SESSION_INACTIVITY_MS, r.ts - s.lastNavTs);
+        s.lastNavTs = r.ts;
+      }
+      s.endTs = Math.max(s.endTs, r.ts);
+      s.exitPath = r.path;
       pv++;
       s.pageviews++;
+      vState.lastNavTs = Math.max(vState.lastNavTs, r.ts);
     } else if (r.event_type === 'heartbeat') {
       s.visibleMs += Number(r.visible_ms || 0);
     } else if (r.event_type === 'event') {
       s.events++;
+      if (!PASSIVE_AUTO_EVENTS.has(r.event_name || '')) {
+        s.businessEvents++;
+        if (r.ts >= s.lastNavTs) {
+          s.navDurationMs += Math.min(SESSION_INACTIVITY_MS, r.ts - s.lastNavTs);
+          s.lastNavTs = r.ts;
+        }
+        s.endTs = Math.max(s.endTs, r.ts);
+        vState.lastNavTs = Math.max(vState.lastNavTs, r.ts);
+      }
+    } else if (r.event_type === 'revenue') {
+      s.businessEvents++;
+      if (r.ts >= s.lastNavTs) {
+        s.navDurationMs += Math.min(SESSION_INACTIVITY_MS, r.ts - s.lastNavTs);
+        s.lastNavTs = r.ts;
+      }
+      s.endTs = Math.max(s.endTs, r.ts);
+      vState.lastNavTs = Math.max(vState.lastNavTs, r.ts);
     }
   }
 
+  const visitors = new Set<string>();
+  const newVisitors = new Set<string>();
+  const ips = new Set<string>();
   let totalDuration = 0;
   let bounces = 0;
   let activeSessions = 0;
 
-  for (const s of sessions.values()) {
-    if (s.pageviews === 0 && s.events === 0) continue;
+  for (const [sid, s] of sessions.entries()) {
+    // Exclude 0-pageview orphan vitals/scroll/heartbeat sessions when normal pageviews exist
+    if (hasAnyPageview ? s.pageviews === 0 : s.pageviews === 0 && s.events === 0) {
+      sessions.delete(sid);
+      continue;
+    }
     activeSessions++;
-    const spanSec = Math.max(0, Math.round((s.endTs - s.startTs) / 1000));
-    const hbSec = Math.round(s.visibleMs / 1000);
-    s.durationSec = Math.max(spanSec, hbSec);
-    s.bounced = s.pageviews <= 1 && s.durationSec < 10 && s.events === 0;
+    visitors.add(s.visitorHash);
+    if (s.isNew) newVisitors.add(s.visitorHash);
+    if (s.ipHash) ips.add(s.ipHash);
+
+    // 51.LA / webmaster standard: session duration = navigation span across pageviews/conversions (0s for 1-PV bounce)
+    s.durationSec = Math.max(0, Math.round(s.navDurationMs / 1000));
+    // 51.LA / webmaster standard: bounce = single-pageview session without explicit conversion event
+    s.bounced = s.pageviews <= 1 && s.businessEvents === 0;
     totalDuration += s.durationSec;
     if (s.bounced) bounces++;
   }
@@ -331,6 +399,7 @@ function summarizeSessions(rows: EventRow[]): {
   const newCount = newVisitors.size;
   return {
     sessions,
+    rowSessionIds,
     kpi: {
       pv,
       uv,
@@ -357,11 +426,15 @@ function computeSeries(
   sessions: Map<string, SessionAggregate>,
   bounds: { fromMs: number; toMs: number; granularity: Granularity },
   timezone: string,
+  rowSessionIds?: Map<string, string>,
 ): TimeSeriesPoint[] {
+  const now = Date.now();
+  const hasAnyPageview = rows.some((r) => r.event_type === 'pageview');
   const buckets = new Map<
     string,
     {
       label: string;
+      startMs: number;
       pv: number;
       visitors: Set<string>;
       newVisitors: Set<string>;
@@ -387,6 +460,7 @@ function computeSeries(
       if (!buckets.has(bucket)) {
         buckets.set(bucket, {
           label,
+          startMs: t,
           pv: 0,
           visitors: new Set(),
           newVisitors: new Set(),
@@ -400,11 +474,13 @@ function computeSeries(
 
   for (const r of rows) {
     if (r.event_type === 'vitals' || r.event_type === 'identify') continue;
+    if (hasAnyPageview && r.event_type !== 'pageview') continue;
     const { bucket, label } = formatBucketKey(r.ts, bounds.granularity, timezone);
     let entry = buckets.get(bucket);
     if (!entry) {
       entry = {
         label,
+        startMs: r.ts,
         pv: 0,
         visitors: new Set(),
         newVisitors: new Set(),
@@ -414,15 +490,17 @@ function computeSeries(
       };
       buckets.set(bucket, entry);
     }
+    const sid = rowSessionIds?.get(r.id) ?? r.session_id;
     if (r.event_type === 'pageview') {
       entry.pv++;
       entry.visitors.add(r.visitor_hash);
       if (r.is_new_visitor) entry.newVisitors.add(r.visitor_hash);
       if (r.ip_hash) entry.ips.add(r.ip_hash);
-      entry.sessionIds.add(r.session_id);
-    } else if (r.event_type === 'event') {
+      entry.sessionIds.add(sid);
+    } else if (!hasAnyPageview && r.event_type === 'event') {
       entry.visitors.add(r.visitor_hash);
-      entry.sessionIds.add(r.session_id);
+      if (r.ip_hash) entry.ips.add(r.ip_hash);
+      entry.sessionIds.add(sid);
     }
   }
 
@@ -439,6 +517,7 @@ function computeSeries(
         }
       }
       const sessCount = item.sessionIds.size;
+      const isFuture = bounds.granularity === 'hour' && item.startMs > now && item.pv === 0;
       return {
         bucket,
         label: item.label,
@@ -450,6 +529,7 @@ function computeSeries(
         avgDuration: sessCount > 0 ? Math.round(dur / sessCount) : 0,
         conversions: item.conversions,
         newVisitors: item.newVisitors.size,
+        ...(isFuture ? { isFuture: true } : {}),
       };
     });
 }
@@ -459,6 +539,8 @@ function computeDimensionBreakdown(
   sessions: Map<string, SessionAggregate>,
   extractor: (row: EventRow) => { key: string; label?: string; extra?: Record<string, string | number | null> } | null,
   limit = 50,
+  rowSessionIds?: Map<string, string>,
+  sortBy: 'pv' | 'uv' = 'pv',
 ): BreakdownItem[] {
   const groups = new Map<
     string,
@@ -475,11 +557,13 @@ function computeDimensionBreakdown(
   >();
 
   let totalPv = 0;
+  const allVisitors = new Set<string>();
   for (const r of rows) {
     if (r.event_type !== 'pageview') continue;
     const hit = extractor(r);
     if (!hit || !hit.key) continue;
     totalPv++;
+    allVisitors.add(r.visitor_hash);
     let g = groups.get(hit.key);
     if (!g) {
       g = {
@@ -497,7 +581,7 @@ function computeDimensionBreakdown(
     g.pv++;
     g.visitors.add(r.visitor_hash);
     if (r.ip_hash) g.ips.add(r.ip_hash);
-    g.sessionIds.add(r.session_id);
+    g.sessionIds.add(rowSessionIds?.get(r.id) ?? r.session_id);
   }
 
   for (const s of sessions.values()) {
@@ -507,8 +591,11 @@ function computeDimensionBreakdown(
     if (exitGroup) exitGroup.exits++;
   }
 
+  const totalUv = allVisitors.size;
   return [...groups.entries()]
-    .sort(([, a], [, b]) => b.pv - a.pv)
+    .sort(([, a], [, b]) =>
+      sortBy === 'uv' ? b.visitors.size - a.visitors.size || b.pv - a.pv : b.pv - a.pv || b.visitors.size - a.visitors.size,
+    )
     .slice(0, limit)
     .map(([key, g]) => {
       let bounces = 0;
@@ -521,16 +608,18 @@ function computeDimensionBreakdown(
         }
       }
       const sessCount = g.sessionIds.size;
+      const uvCount = g.visitors.size;
       return {
         key,
         label: g.label,
         pv: g.pv,
-        uv: g.visitors.size,
+        uv: uvCount,
         uniqueIps: g.ips.size,
         sessions: sessCount,
         bounceRate: sessCount > 0 ? Number((bounces / sessCount).toFixed(4)) : 0,
         avgDuration: sessCount > 0 ? Math.round(dur / sessCount) : 0,
         share: totalPv > 0 ? Number(((g.pv / totalPv) * 100).toFixed(1)) : 0,
+        uvShare: totalUv > 0 ? Number(((uvCount / totalUv) * 100).toFixed(1)) : 0,
         entries: g.entries,
         exits: g.exits,
         exitRate: g.pv > 0 ? Number(((g.exits / g.pv) * 100).toFixed(1)) : 0,
@@ -641,9 +730,10 @@ const CHANNEL_LABELS: Record<string, string> = {
 };
 
 const DEVICE_LABELS: Record<string, string> = {
-  desktop: '桌面端',
+  desktop: '电脑端',
   mobile: '移动端',
   tablet: '平板',
+  other: '其他',
 };
 
 export class AnalyticsService {
@@ -669,7 +759,9 @@ export class AnalyticsService {
   getActiveVisitorCount(siteId: string, windowMs = 15 * 60_000): number {
     const cutoff = Date.now() - windowMs;
     const row = this.db.get<{ cnt: number }>(
-      'SELECT COUNT(DISTINCT visitor_hash) AS cnt FROM events WHERE site_id = ? AND ts >= ?',
+      `SELECT COUNT(DISTINCT visitor_hash) AS cnt
+       FROM events
+       WHERE site_id = ? AND ts >= ? AND event_type IN ('pageview', 'event', 'heartbeat', 'revenue')`,
       siteId,
       cutoff,
     );
@@ -690,54 +782,73 @@ export class AnalyticsService {
     const yesterdaySameTime = yesterdayStart + elapsedMs;
     const yesterdayEnd = civilTimeToUtcMs(yesterdayStr, 23, 59, 59, 999, timezone);
 
-    const todayAgg = this.db.get<{ pv: number; uv: number; ips: number }>(
-      `SELECT SUM(CASE WHEN event_type='pageview' THEN 1 ELSE 0 END) AS pv,
-              COUNT(DISTINCT visitor_hash) AS uv,
-              COUNT(DISTINCT ip_hash) AS ips
-       FROM events WHERE site_id = ? AND ts >= ? AND ts <= ?`,
-      siteId, todayStart, now,
-    );
+    const rows48h = this.queryEvents(siteId, yesterdayStart, now);
+    const todayRows: EventRow[] = [];
+    const yFullRows: EventRow[] = [];
+    const ySameRows: EventRow[] = [];
+    for (const r of rows48h) {
+      if (r.ts >= todayStart && r.ts <= now) {
+        todayRows.push(r);
+      } else if (r.ts >= yesterdayStart && r.ts <= yesterdayEnd) {
+        yFullRows.push(r);
+        if (r.ts <= yesterdaySameTime) ySameRows.push(r);
+      }
+    }
 
-    const ySameAgg = this.db.get<{ pv: number; uv: number }>(
-      `SELECT SUM(CASE WHEN event_type='pageview' THEN 1 ELSE 0 END) AS pv,
-              COUNT(DISTINCT visitor_hash) AS uv
-       FROM events WHERE site_id = ? AND ts >= ? AND ts <= ?`,
-      siteId, yesterdayStart, yesterdaySameTime,
-    );
-
-    const yFullAgg = this.db.get<{ pv: number }>(
-      `SELECT SUM(CASE WHEN event_type='pageview' THEN 1 ELSE 0 END) AS pv
-       FROM events WHERE site_id = ? AND ts >= ? AND ts <= ?`,
-      siteId, yesterdayStart, yesterdayEnd,
-    );
-
-    const todayPv = Number(todayAgg?.pv ?? 0);
-    const todayUv = Number(todayAgg?.uv ?? 0);
-    const todayIps = Number(todayAgg?.ips ?? 0);
-    const ySamePv = Number(ySameAgg?.pv ?? 0);
-    const ySameUv = Number(ySameAgg?.uv ?? 0);
-    const yFullPv = Number(yFullAgg?.pv ?? 0);
+    const todayKpi = summarizeSessions(todayRows, timezone).kpi;
+    const yFullKpi = summarizeSessions(yFullRows, timezone).kpi;
+    const ySameKpi = summarizeSessions(ySameRows, timezone).kpi;
 
     const progressRatio = Math.min(1, Math.max(0.04, elapsedMs / 86_400_000));
-    // Blend ratio-based forecast with yesterday's diurnal curve when available
-    let forecastTodayPv = Math.round(todayPv / progressRatio);
-    if (ySamePv >= 5 && yFullPv > ySamePv) {
-      const paceMultiplier = todayPv / ySamePv;
-      const curveForecast = Math.round(yFullPv * paceMultiplier);
-      forecastTodayPv = Math.round(curveForecast * 0.7 + forecastTodayPv * 0.3);
-    }
-    forecastTodayPv = Math.max(todayPv, forecastTodayPv);
+    const forecastMetric = (todayVal: number, ySameVal: number, yFullVal: number): number => {
+      let linear = Math.round(todayVal / progressRatio);
+      if (ySameVal >= 5 && yFullVal > ySameVal) {
+        const curve = Math.round(yFullVal * (todayVal / ySameVal));
+        linear = Math.round(curve * 0.7 + linear * 0.3);
+      }
+      return Math.max(todayVal, linear);
+    };
+
+    const forecastPv = forecastMetric(todayKpi.pv, ySameKpi.pv, yFullKpi.pv);
+    const forecastUv = forecastMetric(todayKpi.uv, ySameKpi.uv, yFullKpi.uv);
+    const forecastIp = forecastMetric(todayKpi.uniqueIps, ySameKpi.uniqueIps, yFullKpi.uniqueIps);
+    const forecastSessions = Math.max(
+      forecastUv,
+      forecastMetric(todayKpi.sessions, ySameKpi.sessions, yFullKpi.sessions),
+    );
+
+    const toPeriodRow = (k: KpiSummary, includeRates: boolean): OverviewPeriodRow => ({
+      ip: k.uniqueIps,
+      pv: k.pv,
+      uv: k.uv,
+      sessions: k.sessions,
+      bounceRate: includeRates ? k.bounceRate : null,
+      avgDuration: includeRates ? k.avgDuration : null,
+      newVisitors: k.newVisitors,
+      returningVisitors: k.returningVisitors,
+    });
 
     return {
-      todayPv,
-      todayUv,
-      todayIps,
-      yesterdaySameTimePv: ySamePv,
-      yesterdaySameTimeUv: ySameUv,
-      yesterdayFullPv: yFullPv,
-      forecastTodayPv,
-      deltaVsYesterdaySameTime: pctDelta(todayPv, ySamePv),
+      todayPv: todayKpi.pv,
+      todayUv: todayKpi.uv,
+      todayIps: todayKpi.uniqueIps,
+      yesterdaySameTimePv: ySameKpi.pv,
+      yesterdaySameTimeUv: ySameKpi.uv,
+      yesterdayFullPv: yFullKpi.pv,
+      forecastTodayPv: forecastPv,
+      deltaVsYesterdaySameTime: pctDelta(todayKpi.pv, ySameKpi.pv),
       progressPercent: Math.round(progressRatio * 100),
+      today: toPeriodRow(todayKpi, true),
+      yesterday: toPeriodRow(yFullKpi, true),
+      forecast: {
+        ip: forecastIp,
+        pv: forecastPv,
+        uv: forecastUv,
+        sessions: forecastSessions,
+        bounceRate: null,
+        avgDuration: null,
+      },
+      yesterdaySameTime: toPeriodRow(ySameKpi, false),
     };
   }
 
@@ -783,8 +894,8 @@ export class AnalyticsService {
   ): PageDetailResponse {
     const scopedFilters: AnalyticsFilters = { ...filters, path };
     const rows = this.queryEvents(siteId, bounds.fromMs, bounds.toMs, scopedFilters);
-    const { sessions, kpi } = summarizeSessions(rows);
-    const series = computeSeries(rows, sessions, bounds, timezone);
+    const { sessions, rowSessionIds, kpi } = summarizeSessions(rows, timezone);
+    const series = computeSeries(rows, sessions, bounds, timezone, rowSessionIds);
 
     const allSessions = [...sessions.values()];
     const entries = allSessions.filter((s) => s.entryPath === path).length;
@@ -795,18 +906,21 @@ export class AnalyticsService {
       sessions,
       (r) => ({ key: r.referrer_host || r.channel, label: r.referrer_host || (CHANNEL_LABELS[r.channel] ?? r.channel) }),
       8,
+      rowSessionIds,
     );
     const topRegions = computeDimensionBreakdown(
       rows,
       sessions,
       (r) => (r.region && r.region !== 'Unknown' ? { key: r.region } : { key: r.country }),
       8,
+      rowSessionIds,
     );
     const devices = computeDimensionBreakdown(
       rows,
       sessions,
       (r) => ({ key: r.device, label: DEVICE_LABELS[r.device] ?? r.device }),
       4,
+      rowSessionIds,
     );
 
     const vitalsAll = this.getVitals(siteId, bounds, scopedFilters);
@@ -873,11 +987,16 @@ export class AnalyticsService {
     compare = true,
   ): OverviewResponse {
     const currentRows = this.queryEvents(siteId, bounds.fromMs, bounds.toMs, filters);
-    const { sessions, kpi } = summarizeSessions(currentRows);
+    const { sessions, rowSessionIds, kpi } = summarizeSessions(currentRows, timezone);
     const goals = this.conversions.evaluateGoals(siteId, currentRows, kpi.sessions);
     kpi.conversions = goals.reduce((acc, g) => acc + g.conversions, 0);
 
-    const series = computeSeries(currentRows, sessions, bounds, timezone);
+    const series = computeSeries(currentRows, sessions, bounds, timezone, rowSessionIds);
+
+    const fromCivil = formatCivilDate(bounds.fromMs, timezone);
+    const toCivil = formatCivilDate(bounds.toMs, timezone);
+    const todayCivil = formatCivilDate(Date.now(), timezone);
+    const isSingleToday = fromCivil === todayCivil && toCivil === todayCivil;
 
     let previousTotals: KpiSummary | null = null;
     let delta: KpiDelta | null = null;
@@ -885,7 +1004,7 @@ export class AnalyticsService {
 
     if (compare) {
       const prevRows = this.queryEvents(siteId, bounds.prevFromMs, bounds.prevToMs, filters);
-      const prev = summarizeSessions(prevRows);
+      const prev = summarizeSessions(prevRows, timezone);
       const prevGoals = this.conversions.evaluateGoals(siteId, prevRows, prev.kpi.sessions);
       prev.kpi.conversions = prevGoals.reduce((acc, g) => acc + g.conversions, 0);
       previousTotals = prev.kpi;
@@ -894,44 +1013,68 @@ export class AnalyticsService {
         prev.sessions,
         { fromMs: bounds.prevFromMs, toMs: bounds.prevToMs, granularity: bounds.granularity },
         timezone,
+        prev.rowSessionIds,
       );
+
+      // When viewing Today, compare KPI delta against Yesterday Same Time rather than full 24h yesterday
+      let deltaBaseKpi = prev.kpi;
+      if (isSingleToday) {
+        const elapsed = Math.max(60_000, Date.now() - bounds.fromMs);
+        const prevSameCutoff = bounds.prevFromMs + elapsed;
+        const prevSameRows = prevRows.filter((r) => r.ts <= prevSameCutoff);
+        deltaBaseKpi = summarizeSessions(prevSameRows, timezone).kpi;
+      }
+
       delta = {
-        pv: pctDelta(kpi.pv, prev.kpi.pv),
-        uv: pctDelta(kpi.uv, prev.kpi.uv),
-        uniqueIps: pctDelta(kpi.uniqueIps, prev.kpi.uniqueIps),
-        sessions: pctDelta(kpi.sessions, prev.kpi.sessions),
-        bounceRate: pctDelta(kpi.bounceRate, prev.kpi.bounceRate),
-        avgDuration: pctDelta(kpi.avgDuration, prev.kpi.avgDuration),
-        conversions: pctDelta(kpi.conversions, prev.kpi.conversions),
-        revenue: pctDelta(kpi.revenue, prev.kpi.revenue),
+        pv: pctDelta(kpi.pv, deltaBaseKpi.pv),
+        uv: pctDelta(kpi.uv, deltaBaseKpi.uv),
+        uniqueIps: pctDelta(kpi.uniqueIps, deltaBaseKpi.uniqueIps),
+        sessions: pctDelta(kpi.sessions, deltaBaseKpi.sessions),
+        bounceRate: pctDelta(kpi.bounceRate, deltaBaseKpi.bounceRate),
+        avgDuration: pctDelta(kpi.avgDuration, deltaBaseKpi.avgDuration),
+        conversions: pctDelta(kpi.conversions, deltaBaseKpi.conversions),
+        revenue: pctDelta(kpi.revenue, deltaBaseKpi.revenue),
       };
     }
 
-    const topPages = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.path }), 10);
+    const topPages = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.path }), 12, rowSessionIds);
+    const entryPages = this.getBreakdown(siteId, 'entry', bounds, filters, 12);
+    const topReferrers = computeDimensionBreakdown(
+      currentRows,
+      sessions,
+      (r) => ({
+        key: r.referrer_host || '(direct)',
+        label: r.referrer_host || '直接输入网址访问',
+        extra: { channel: r.channel, engine: r.search_engine },
+      }),
+      12,
+      rowSessionIds,
+      'uv',
+    );
     const topSources = computeDimensionBreakdown(
       currentRows,
       sessions,
       (r) => ({ key: r.channel, label: CHANNEL_LABELS[r.channel] ?? r.channel }),
       8,
+      rowSessionIds,
     );
-    const topCountries = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.country }), 12);
+    const topCountries = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.country }), 12, rowSessionIds);
     const topRegions = computeDimensionBreakdown(
       currentRows,
       sessions,
       (r) => (r.region && r.region !== 'Unknown' ? { key: r.region, extra: { country: r.country } } : null),
       35,
+      rowSessionIds,
     );
     const devices = computeDimensionBreakdown(
       currentRows,
       sessions,
       (r) => ({ key: r.device, label: DEVICE_LABELS[r.device] ?? r.device }),
       5,
+      rowSessionIds,
     );
-    const browsers = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.browser }), 8);
-    const operatingSystems = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.os }), 8);
-
-    const fromCivil = formatCivilDate(bounds.fromMs, timezone);
-    const toCivil = formatCivilDate(bounds.toMs, timezone);
+    const browsers = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.browser }), 8, rowSessionIds);
+    const operatingSystems = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.os }), 8, rowSessionIds);
 
     return {
       from: bounds.fromIso,
@@ -946,6 +1089,8 @@ export class AnalyticsService {
       todayPulse: this.getTodayPulse(siteId, timezone),
       annotations: this.listAnnotations(siteId, fromCivil, toCivil),
       topPages,
+      entryPages,
+      topReferrers,
       topSources,
       topCountries,
       topRegions,
@@ -992,6 +1137,7 @@ export class AnalyticsService {
     const geoMap = new Map<string, { country: string; region: string; visitors: Set<string> }>();
 
     for (const r of rows) {
+      if (r.event_type === 'vitals' || r.event_type === 'identify') continue;
       if (r.ts >= fiveMinAgo) active5.add(r.visitor_hash);
       if (r.ts >= fifteenMinAgo) {
         active15.add(r.visitor_hash);
@@ -1080,7 +1226,7 @@ export class AnalyticsService {
     limit = 100,
   ): BreakdownItem[] {
     const rows = this.queryEvents(siteId, bounds.fromMs, bounds.toMs, filters);
-    const { sessions } = summarizeSessions(rows);
+    const { sessions, rowSessionIds } = summarizeSessions(rows);
 
     if (dimension === 'directory') {
       const rules = this.db.all<{ name: string; prefix: string }>(
@@ -1246,7 +1392,7 @@ export class AnalyticsService {
     };
 
     const fn = extractors[dimension] ?? extractors.page;
-    return computeDimensionBreakdown(rows, sessions, fn, limit);
+    return computeDimensionBreakdown(rows, sessions, fn, limit, rowSessionIds);
   }
 
   getVisits(
@@ -1257,26 +1403,26 @@ export class AnalyticsService {
     pageSize = 30,
   ): { total: number; page: number; pageSize: number; items: VisitSessionItem[] } {
     const rows = this.queryEvents(siteId, bounds.fromMs, bounds.toMs, filters);
+    const { sessions: aggSessions, rowSessionIds } = summarizeSessions(rows);
     const bySession = new Map<string, EventRow[]>();
     for (const r of rows) {
       if (r.event_type === 'vitals' || r.event_type === 'identify') continue;
-      const list = bySession.get(r.session_id) ?? [];
+      const sid = rowSessionIds.get(r.id) ?? r.session_id;
+      if (!aggSessions.has(sid)) continue;
+      const list = bySession.get(sid) ?? [];
       list.push(r);
-      bySession.set(r.session_id, list);
+      bySession.set(sid, list);
     }
 
     const sessions: VisitSessionItem[] = [];
     for (const [sessionId, list] of bySession.entries()) {
       list.sort((a, b) => a.ts - b.ts);
+      const agg = aggSessions.get(sessionId);
       const first = list[0];
       const last = list[list.length - 1];
       const pageviews = list.filter((e) => e.event_type === 'pageview');
       const customEvents = list.filter((e) => e.event_type === 'event');
-      const visibleMs = list.reduce((acc, e) => acc + (e.event_type === 'heartbeat' ? e.visible_ms : 0), 0);
-      const durationSeconds = Math.max(
-        Math.round((last.ts - first.ts) / 1000),
-        Math.round(visibleMs / 1000),
-      );
+      const durationSeconds = agg ? agg.durationSec : 0;
 
       sessions.push({
         sessionId,

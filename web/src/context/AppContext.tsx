@@ -123,8 +123,8 @@ function readUrlState() {
     }
   }
 
-  let preset: DatePreset = '30d';
-  let from = shiftDays(29);
+  let preset: DatePreset = 'today';
+  let from = shiftDays(0);
   let to = shiftDays(0);
 
   if (fromParam && toParam && /^\d{4}-\d{2}-\d{2}$/.test(fromParam) && /^\d{4}-\d{2}-\d{2}$/.test(toParam)) {
