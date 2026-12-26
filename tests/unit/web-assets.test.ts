@@ -11,6 +11,7 @@ import {precompressWebAssets} from '../../scripts/web-asset-compression';
 const cleanup:Array<()=>Promise<unknown>>=[];
 afterEach(async()=>{for(const fn of cleanup.splice(0).reverse())await fn();});
 async function fixture(){
+ await mkdir(resolve('.baize'),{recursive:true});
  const root=await mkdtemp(resolve('.baize/web-assets-test-'));cleanup.push(()=>rm(root,{recursive:true,force:true}));
  const assets=join(root,'assets');await mkdir(assets);
  const source=Buffer.from('export const message = "白泽统计";\n'.repeat(150));
@@ -64,6 +65,7 @@ it('does not turn missing assets into cached HTML or allow paths outside the ass
 });
 
 it('emits decompressible sidecars from a real Vite build while preserving original entry files',async()=>{
+ await mkdir(resolve('.baize'),{recursive:true});
  const root=await mkdtemp(resolve('.baize/web-asset-build-'));cleanup.push(()=>rm(root,{recursive:true,force:true}));
  await writeFile(join(root,'index.html'),'<script type="module" src="/main.js"></script>');
  await writeFile(join(root,'main.js'),'import "./style.css";document.body.textContent='+JSON.stringify(Array.from({length:2500},(_,i)=>'访客'+i).join('|'))+';document.onclick=()=>import("./lazy.js").then(m=>m.show());');
