@@ -113,9 +113,6 @@ export interface BotEnvHints {
   botSignal?: string;
 }
 
-const DATACENTER_ISP_RE =
-  /Cloudflare|Tencent Building|Tencent Cloud|Alibaba|Aliyun|Amazon|AWS|Microsoft Corporation|Google Cloud|DigitalOcean|Linode|Akamai|Vultr|Choopa|Hetzner|OVH|Fastly|Datacamp|Cogent|Scaleway|Contabo/i;
-
 export function detectBot(ua: string, hints?: BotEnvHints): BotCheckResult {
   if (!ua) return { isBot: false, botName: '', category: null };
   const lower = ua.toLowerCase();
@@ -126,12 +123,11 @@ export function detectBot(ua: string, hints?: BotEnvHints): BotCheckResult {
   }
 
   if (hints) {
-    if (hints.botSignal) {
+    if (hints.botSignal && hints.botSignal !== 'zero_outer_window') {
       return { isBot: true, botName: 'Headless Browser', category: 'bot' };
     }
     const screen = (hints.screen || '').trim();
     const lang = (hints.language || '').trim();
-    const isp = (hints.isp || '').trim();
 
     // Chromium default unconfigured headless screen size
     if (screen === '800x600' || screen === '0x0') {
@@ -140,13 +136,6 @@ export function detectBot(ua: string, hints?: BotEnvHints): BotCheckResult {
     // Stealth headless render spider pool (1280x1200 synthetic viewport + en-US)
     if (screen === '1280x1200' && /^en(-US)?$/i.test(lang)) {
       return { isBot: true, botName: 'Stealth Render Spider', category: 'search' };
-    }
-    // Cloud/IDC headless Linux Chrome scrapers
-    if (hints.os === 'Linux' && hints.browser === 'Chrome' && DATACENTER_ISP_RE.test(isp)) {
-      return { isBot: true, botName: 'Cloud Headless Scraper', category: 'bot' };
-    }
-    if (/Tencent Building|Fastly,\s*Inc|Datacamp Limited/i.test(isp) && /^en(-US)?$/i.test(lang)) {
-      return { isBot: true, botName: 'Cloud Render Bot', category: 'bot' };
     }
   }
 

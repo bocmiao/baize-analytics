@@ -103,6 +103,20 @@ function readInitialLang(): Lang {
   return 'zh';
 }
 
+function resolvePresetDates(preset: Exclude<DatePreset, 'custom'>): { from: string; to: string } {
+  if (preset === 'today') {
+    const t = shiftDays(0);
+    return { from: t, to: t };
+  }
+  if (preset === 'yesterday') {
+    const y = shiftDays(1);
+    return { from: y, to: y };
+  }
+  if (preset === '7d') return { from: shiftDays(6), to: shiftDays(0) };
+  if (preset === '30d') return { from: shiftDays(29), to: shiftDays(0) };
+  return { from: shiftDays(89), to: shiftDays(0) };
+}
+
 function readUrlState() {
   const sp = new URLSearchParams(window.location.search);
   const rawPage = sp.get('page') as NavPage | null;
@@ -124,15 +138,21 @@ function readUrlState() {
   }
 
   let preset: DatePreset = 'today';
-  let from = shiftDays(0);
-  let to = shiftDays(0);
+  let { from, to } = resolvePresetDates('today');
 
-  if (fromParam && toParam && /^\d{4}-\d{2}-\d{2}$/.test(fromParam) && /^\d{4}-\d{2}-\d{2}$/.test(toParam)) {
+  // Relative presets ALWAYS resolve against current real calendar day (never freeze on yesterday's URL date)
+  if (rawPreset && ['today', 'yesterday', '7d', '30d', '90d'].includes(rawPreset)) {
+    preset = rawPreset;
+    ({ from, to } = resolvePresetDates(rawPreset as Exclude<DatePreset, 'custom'>));
+  } else if (
+    fromParam &&
+    toParam &&
+    /^\d{4}-\d{2}-\d{2}$/.test(fromParam) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(toParam)
+  ) {
+    preset = 'custom';
     from = fromParam;
     to = toParam;
-    preset = rawPreset && ['today', 'yesterday', '7d', '30d', '90d', 'custom'].includes(rawPreset)
-      ? rawPreset
-      : 'custom';
   }
 
   return {
@@ -219,16 +239,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, []);
 
+  // Keep relative presets ('today', 'yesterday', '7d', '30d', '90d') rolled forward across midnight
+  useEffect(() => {
+    if (preset === 'custom') return;
+    const syncLiveCalendarDay = () => {
+      const expected = resolvePresetDates(preset);
+      setFrom((prev) => (prev === expected.from ? prev : expected.from));
+      setTo((prev) => (prev === expected.to ? prev : expected.to));
+    };
+    syncLiveCalendarDay();
+    const timer = setInterval(syncLiveCalendarDay, 60_000);
+    window.addEventListener('focus', syncLiveCalendarDay);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', syncLiveCalendarDay);
+    };
+  }, [preset]);
+
   // Synchronize complete workspace state (site, page, date range, compare, filters) to URL
   useEffect(() => {
     if (!window.location.pathname.startsWith('/app')) return;
     const sp = new URLSearchParams();
     if (activeSiteId) sp.set('site', activeSiteId);
     if (page !== 'overview') sp.set('page', page);
-    if (preset !== '30d' || from !== shiftDays(29) || to !== shiftDays(0)) {
-      sp.set('preset', preset);
+    if (preset === 'custom') {
+      sp.set('preset', 'custom');
       sp.set('from', from);
       sp.set('to', to);
+    } else if (preset !== 'today') {
+      sp.set('preset', preset);
     }
     if (!compare) sp.set('compare', '0');
     for (const key of FILTER_KEYS) {

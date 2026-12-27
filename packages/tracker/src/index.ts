@@ -114,6 +114,7 @@ export function createTracker(userConfig: TrackerConfig) {
   let accumulatedVisibleMs = 0;
   let scrollDepths = new Set<number>();
   let queue: TrackerPayloadEvent[] = [];
+  const retriedIds = new Set<string>();
   let routeTimer: ReturnType<typeof setTimeout> | undefined;
   const cleanups: (() => void)[] = [];
 
@@ -133,7 +134,6 @@ export function createTracker(userConfig: TrackerConfig) {
       return 'automation_global';
     }
     if (/HeadlessChrome|PhantomJS/i.test(navigator.userAgent || '')) return 'headless_ua';
-    if (window.outerWidth === 0 && window.outerHeight === 0) return 'zero_outer_window';
     if (window.screen?.width === 800 && window.screen?.height === 600 && /Linux|X11/i.test(navigator.userAgent || '')) {
       return 'headless_800x600';
     }
@@ -254,16 +254,28 @@ export function createTracker(userConfig: TrackerConfig) {
       if (ok) return;
     }
 
+    const requeueOnce = () => {
+      if (useBeacon || destroyed) return;
+      const retryable = batch.filter((ev) => !retriedIds.has(ev.event_id));
+      if (!retryable.length) return;
+      for (const ev of retryable) retriedIds.add(ev.event_id);
+      queue = [...retryable, ...queue].slice(0, 200);
+    };
+
     try {
-      await fetch(endpoint, {
+      // Use CORS-safelisted text/plain so browsers send POST in 1 RTT with ZERO OPTIONS preflight
+      const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
         body,
         keepalive: true,
         credentials: 'omit',
       });
+      if (!res.ok && (res.status >= 500 || res.status === 429)) {
+        requeueOnce();
+      }
     } catch {
-      // Silently ignore network errors to never affect host website UX
+      requeueOnce();
     }
   }
 
@@ -497,30 +509,57 @@ export function createTracker(userConfig: TrackerConfig) {
   }
   setupObservers();
 
-  // Synchronize remote site config in background
-  const ready = fetch(`${config.apiHost}/api/tracker/config/${encodeURIComponent(config.siteId)}`, {
-    credentials: 'omit',
-  })
-    .then(async (res) => {
-      if (!res.ok) return;
-      const remote = (await res.json()) as {
-        privacyMode?: 'standard' | 'cookieless';
-        consentRequired?: boolean;
-        vitalsEnabled?: boolean;
-      };
-      if (remote.privacyMode) config.privacyMode = remote.privacyMode;
-      if (typeof remote.consentRequired === 'boolean') {
-        config.consentRequired = config.consentRequired || remote.consentRequired;
-        if (config.consentRequired && !userConfig.consentRequired) {
-          consentGranted = false;
-        }
+  // Synchronize remote site config in background (session-cached & deferred so initial PV never contends)
+  const applyRemoteConfig = (remote: {
+    privacyMode?: 'standard' | 'cookieless';
+    consentRequired?: boolean;
+    vitalsEnabled?: boolean;
+  }) => {
+    if (remote.privacyMode) config.privacyMode = remote.privacyMode;
+    if (typeof remote.consentRequired === 'boolean') {
+      config.consentRequired = config.consentRequired || remote.consentRequired;
+      if (config.consentRequired && !userConfig.consentRequired) {
+        consentGranted = false;
       }
-      if (typeof remote.vitalsEnabled === 'boolean') config.trackVitals = remote.vitalsEnabled;
-    })
-    .catch(() => {})
-    .finally(() => {
-      if (consentGranted && !lastRouteKey) trackPageview();
-    });
+    }
+    if (typeof remote.vitalsEnabled === 'boolean') config.trackVitals = remote.vitalsEnabled;
+  };
+
+  const cfgCacheKey = `_baize_cfg_${config.siteId}`;
+  let cachedCfgRaw: string | null = null;
+  try {
+    cachedCfgRaw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(cfgCacheKey) : null;
+  } catch {}
+
+  const ready = cachedCfgRaw
+    ? Promise.resolve()
+        .then(() => applyRemoteConfig(JSON.parse(cachedCfgRaw!) as Record<string, never>))
+        .catch(() => {})
+    : new Promise<void>((resolveReady) => {
+        const timer = setTimeout(() => {
+          fetch(`${config.apiHost}/api/tracker/config/${encodeURIComponent(config.siteId)}`, {
+            credentials: 'omit',
+          })
+            .then(async (res) => {
+              if (!res.ok) return;
+              const remote = (await res.json()) as {
+                privacyMode?: 'standard' | 'cookieless';
+                consentRequired?: boolean;
+                vitalsEnabled?: boolean;
+              };
+              applyRemoteConfig(remote);
+              try {
+                sessionStorage.setItem(cfgCacheKey, JSON.stringify(remote));
+              } catch {}
+            })
+            .catch(() => {})
+            .finally(() => {
+              if (consentGranted && !lastRouteKey) trackPageview();
+              resolveReady();
+            });
+        }, userConfig.consentRequired ? 0 : 1200);
+        cleanups.push(() => clearTimeout(timer));
+      });
 
   return {
     ready,

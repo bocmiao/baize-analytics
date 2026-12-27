@@ -95,6 +95,7 @@ export function OverviewPage() {
     compare,
     filters,
     setFilter,
+    clearFilters,
     setInspectedPath,
     setPage,
     refreshTick,
@@ -286,6 +287,26 @@ export function OverviewPage() {
 
   const referrers = data.topReferrers ?? [];
   const entryPages = data.entryPages ?? [];
+  const hasActiveFilters = Object.keys(filters).length > 0;
+
+  const top10RefItems = referrers.slice(0, 10);
+  const restRefCount = Math.max(0, referrers.length - 10);
+  const restRefUv = referrers.slice(10).reduce((acc, r) => acc + r.uv, 0);
+
+  const top10PageItems = data.topPages.slice(0, 10);
+  const restPageCount = Math.max(0, data.topPages.length - 10);
+  const restPagePv = data.topPages.slice(10).reduce((acc, p) => acc + p.pv, 0);
+
+  const top10EntryItems = entryPages.slice(0, 10);
+  const restEntryCount = Math.max(0, entryPages.length - 10);
+  const restEntrySum = entryPages.slice(10).reduce((acc, p) => acc + (p.entries ?? p.sessions), 0);
+
+  const top10ChinaProvinces = chinaProvinces.slice(0, 10);
+  const restChinaProvincesUv = chinaProvinces.slice(10).reduce((acc, r) => acc + r.uv, 0);
+  const nonChinaUv = Math.max(
+    0,
+    totalUv - chinaProvinces.reduce((acc, r) => acc + r.uv, 0),
+  );
 
   return (
     <div className="space-y-5">
@@ -437,6 +458,30 @@ export function OverviewPage() {
         </Card>
       </div>
 
+      {/* Active Filter Scope Banner when cross-filtering is applied */}
+      {hasActiveFilters && (
+        <div
+          className="rounded-xl px-4 py-2.5 border flex items-center justify-between gap-3 text-xs"
+          style={{
+            background: 'var(--bz-accent-soft)',
+            borderColor: 'color-mix(in srgb, var(--bz-accent) 30%, transparent)',
+          }}
+        >
+          <span className="text-[var(--bz-ink)] font-medium">
+            {en
+              ? 'Cross-filter is active: all cards on this page reflect only matching visits.'
+              : '当前已启用交叉筛选：上方概况与下方来路、受访页、地域均仅统计符合筛选条件的访问。'}
+          </span>
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="shrink-0 font-semibold text-[var(--bz-accent)] hover:underline"
+          >
+            {en ? 'Show All Site Traffic' : '恢复全站完整数据'}
+          </button>
+        </div>
+      )}
+
       {/* Multi-day Range KPI Cards when viewing non-Today ranges (7d / 30d / 90d / yesterday / custom) */}
       {preset !== 'today' && (
         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
@@ -510,60 +555,6 @@ export function OverviewPage() {
         </div>
       )}
 
-      {/* Quick Date Range Bar (今日 / 昨日 / 最近七日 / 最近30日) */}
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <div className="inline-flex items-center gap-1 rounded-xl p-1 border border-[var(--bz-border)] bg-[var(--bz-surface)]">
-          {(
-            [
-              ['today', en ? 'Today' : '今日'],
-              ['yesterday', en ? 'Yesterday' : '昨日'],
-              ['7d', en ? 'Last 7 Days' : '最近七日'],
-              ['30d', en ? 'Last 30 Days' : '最近30日'],
-            ] as Array<[Exclude<DatePreset, 'custom' | '90d'>, string]>
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => {
-                setZoomOrigin(null);
-                applyPreset(key);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                preset === key
-                  ? 'bg-[var(--bz-accent)] text-white shadow-xs'
-                  : 'text-[var(--bz-ink-2)] hover:text-[var(--bz-ink)] hover:bg-[var(--bz-surface-hover)]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setNoteDate(to);
-              setNoteModal(true);
-            }}
-            className="bz-btn-secondary py-1.5 px-3 text-xs"
-          >
-            <BookmarkPlus className="w-3.5 h-3.5 text-[var(--bz-accent)]" />
-            {en ? 'Add Milestone' : '添加标注'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setPage('ai')}
-            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
-            style={{ background: 'var(--bz-accent-soft)', color: 'var(--bz-accent)' }}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            {en ? 'Ask Baize AI' : '问白泽 AI'}
-          </button>
-        </div>
-      </div>
-
       {/* Row 2: Trend Analysis + New vs Returning Visitors (51.LA Layout Alignment) */}
       <div className="grid lg:grid-cols-12 gap-5 items-stretch">
         <Card className="lg:col-span-8 xl:col-span-9 flex flex-col justify-between">
@@ -573,6 +564,9 @@ export function OverviewPage() {
                 <h2 className="text-[15.5px] font-semibold text-[var(--bz-ink)]">
                   {en ? 'Trend Analysis' : '趋势分析'}
                 </h2>
+                <span className="text-xs text-[var(--bz-ink-3)] tabular-nums">
+                  {from === to ? from : `${from} → ${to}`}
+                </span>
                 {zoomOrigin && from === to && (
                   <button
                     type="button"
@@ -594,7 +588,7 @@ export function OverviewPage() {
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center flex-wrap gap-2">
                 <div
                   className="inline-flex items-center rounded-lg p-0.5 border border-[var(--bz-border)]"
                   style={{ background: 'var(--bz-surface-muted)' }}
@@ -624,6 +618,28 @@ export function OverviewPage() {
                     <BarChart2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNoteDate(to);
+                    setNoteModal(true);
+                  }}
+                  className="bz-btn-secondary py-1 px-2.5 text-xs"
+                >
+                  <BookmarkPlus className="w-3.5 h-3.5 text-[var(--bz-accent)]" />
+                  {en ? 'Milestone' : '标注'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPage('ai')}
+                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-opacity hover:opacity-90"
+                  style={{ background: 'var(--bz-accent-soft)', color: 'var(--bz-accent)' }}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {en ? 'AI' : '问白泽 AI'}
+                </button>
 
                 <button
                   type="button"
@@ -909,52 +925,70 @@ export function OverviewPage() {
           </div>
 
           {sourceView === 'domain' ? (
-            referrers.length > 0 ? (
-              <div className="space-y-1 mt-2">
-                {referrers.slice(0, 10).map((item) => {
-                  const maxUv = Math.max(...referrers.slice(0, 10).map((r) => r.uv), 1);
-                  const widthPct = Math.max(3, (item.uv / maxUv) * 100);
-                  const isSelected = filters.referrer === item.key;
-                  const isAi = item.extra?.channel === 'ai';
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      onClick={() =>
-                        setFilter('referrer', filters.referrer === item.key ? undefined : item.key)
-                      }
-                      className={`relative w-full text-left rounded-lg overflow-hidden transition-all ${
-                        isSelected
-                          ? 'ring-1 ring-[var(--bz-accent)]/50 bg-[var(--bz-accent-soft)]/30'
-                          : 'hover:bg-[var(--bz-surface-muted)]/60'
-                      }`}
-                    >
-                      <div
-                        className="absolute inset-y-0 left-0 rounded-lg transition-all duration-500"
-                        style={{
-                          width: `${widthPct}%`,
-                          background: 'var(--bz-accent)',
-                          opacity: isSelected ? 0.2 : 0.08,
-                        }}
-                      />
-                      <div className="relative z-10 flex items-center justify-between gap-2 px-2.5 py-1.5">
-                        <div className="min-w-0 flex items-center gap-1.5">
-                          <span className="text-[12.5px] font-medium text-[var(--bz-ink)] truncate">
-                            {item.key === '(direct)'
-                              ? en
-                                ? 'Direct / Bookmarks'
-                                : '直接输入网址访问'
-                              : item.label}
+            top10RefItems.length > 0 ? (
+              <div className="space-y-1 mt-2 flex-1 flex flex-col justify-between">
+                <div className="space-y-1">
+                  {top10RefItems.map((item) => {
+                    const maxUv = Math.max(...top10RefItems.map((r) => r.uv), 1);
+                    const widthPct = Math.max(3, (item.uv / maxUv) * 100);
+                    const isSelected = filters.referrer === item.key;
+                    const isAi = item.extra?.channel === 'ai';
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() =>
+                          setFilter('referrer', filters.referrer === item.key ? undefined : item.key)
+                        }
+                        className={`relative w-full text-left rounded-lg overflow-hidden transition-all ${
+                          isSelected
+                            ? 'ring-1 ring-[var(--bz-accent)]/50 bg-[var(--bz-accent-soft)]/30'
+                            : 'hover:bg-[var(--bz-surface-muted)]/60'
+                        }`}
+                      >
+                        <div
+                          className="absolute inset-y-0 left-0 rounded-lg transition-all duration-500"
+                          style={{
+                            width: `${widthPct}%`,
+                            background: 'var(--bz-accent)',
+                            opacity: isSelected ? 0.2 : 0.08,
+                          }}
+                        />
+                        <div className="relative z-10 flex items-center justify-between gap-2 px-2.5 py-1.5">
+                          <div className="min-w-0 flex items-center gap-1.5">
+                            <span className="text-[12.5px] font-medium text-[var(--bz-ink)] truncate">
+                              {item.key === '(direct)'
+                                ? en
+                                  ? 'Direct / Bookmarks'
+                                  : '直接输入网址访问'
+                                : item.label}
+                            </span>
+                            {isAi && <Badge tone="teal">AI</Badge>}
+                          </div>
+                          <span className="text-[13px] font-bold tabular-nums text-[var(--bz-ink)] shrink-0">
+                            {formatNumber(item.uv)}
                           </span>
-                          {isAi && <Badge tone="teal">AI</Badge>}
                         </div>
-                        <span className="text-[13px] font-bold tabular-nums text-[var(--bz-ink)] shrink-0">
-                          {formatNumber(item.uv)}
-                        </span>
-                      </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="pt-2 mt-2 border-t border-[var(--bz-border)]/60 flex items-center justify-between px-2 text-[11.5px] text-[var(--bz-ink-3)] tabular-nums">
+                  {restRefCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setPage('acquisition')}
+                      className="hover:text-[var(--bz-accent)]"
+                    >
+                      {en ? `+ ${restRefCount} other domains (${restRefUv} UV)` : `其他 ${restRefCount} 个来路 (${restRefUv} UV)`}
                     </button>
-                  );
-                })}
+                  ) : (
+                    <span>{en ? `${referrers.length} sources` : `共 ${referrers.length} 个来路`}</span>
+                  )}
+                  <span>
+                    {en ? 'Total UV' : '总访客'} <strong className="text-[var(--bz-ink-2)]">{formatNumber(totalUv)}</strong>
+                  </span>
+                </div>
               </div>
             ) : (
               <div className="py-10 text-center text-xs text-[var(--bz-ink-3)]">
@@ -1005,56 +1039,66 @@ export function OverviewPage() {
             <span>{en ? 'Views (PV)' : '查看次数'}</span>
           </div>
 
-          {data.topPages.length > 0 ? (
-            <div className="space-y-1 mt-2">
-              {data.topPages.slice(0, 10).map((p) => {
-                const maxPv = Math.max(...data.topPages.slice(0, 10).map((i) => i.pv), 1);
-                const widthPct = Math.max(3, (p.pv / maxPv) * 100);
-                const isSelected = filters.path === p.key;
-                return (
-                  <div key={p.key} className="group flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setFilter('path', isSelected ? undefined : p.key)}
-                      className={`relative flex-1 min-w-0 text-left rounded-lg overflow-hidden transition-all ${
-                        isSelected
-                          ? 'ring-1 ring-[var(--bz-accent)]/50 bg-[var(--bz-accent-soft)]/30'
-                          : 'hover:bg-[var(--bz-surface-muted)]/60'
-                      }`}
-                    >
-                      <div
-                        className="absolute inset-y-0 left-0 rounded-lg transition-all duration-500"
-                        style={{
-                          width: `${widthPct}%`,
-                          background: '#f59e0b',
-                          opacity: isSelected ? 0.22 : 0.1,
-                        }}
-                      />
-                      <div className="relative z-10 flex items-center justify-between gap-2 px-2.5 py-1.5">
-                        <span
-                          className={`text-[12.5px] truncate font-mono ${
-                            isSelected ? 'font-semibold text-[var(--bz-accent)]' : 'text-[var(--bz-ink)]'
-                          }`}
-                          title={`https://${activeSite.domain}${p.key}`}
-                        >
-                          {p.key}
-                        </span>
-                        <span className="text-[13px] font-bold tabular-nums text-[var(--bz-ink)] shrink-0">
-                          {formatNumber(p.pv)}
-                        </span>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setInspectedPath(p.key)}
-                      className="bz-btn-ghost p-1 text-[var(--bz-ink-3)] opacity-60 group-hover:opacity-100 hover:text-[var(--bz-accent)] shrink-0"
-                      title={en ? 'Inspect page' : '单页深度洞察'}
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                );
-              })}
+          {top10PageItems.length > 0 ? (
+            <div className="space-y-1 mt-2 flex-1 flex flex-col justify-between">
+              <div className="space-y-1">
+                {top10PageItems.map((p) => {
+                  const maxPv = Math.max(...top10PageItems.map((i) => i.pv), 1);
+                  const widthPct = Math.max(3, (p.pv / maxPv) * 100);
+                  const isSelected = filters.path === p.key;
+                  return (
+                    <div key={p.key} className="group flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setInspectedPath(p.key)}
+                        className={`relative flex-1 min-w-0 text-left rounded-lg overflow-hidden transition-all ${
+                          isSelected
+                            ? 'ring-1 ring-[var(--bz-accent)]/50 bg-[var(--bz-accent-soft)]/30'
+                            : 'hover:bg-[var(--bz-surface-muted)]/60'
+                        }`}
+                      >
+                        <div
+                          className="absolute inset-y-0 left-0 rounded-lg transition-all duration-500"
+                          style={{
+                            width: `${widthPct}%`,
+                            background: '#f59e0b',
+                            opacity: isSelected ? 0.22 : 0.1,
+                          }}
+                        />
+                        <div className="relative z-10 flex items-center justify-between gap-2 px-2.5 py-1.5">
+                          <span
+                            className={`text-[12.5px] truncate font-mono ${
+                              isSelected ? 'font-semibold text-[var(--bz-accent)]' : 'text-[var(--bz-ink)]'
+                            }`}
+                            title={`https://${activeSite.domain}${p.key}`}
+                          >
+                            {p.key}
+                          </span>
+                          <span className="text-[13px] font-bold tabular-nums text-[var(--bz-ink)] shrink-0">
+                            {formatNumber(p.pv)}
+                          </span>
+                        </div>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="pt-2 mt-2 border-t border-[var(--bz-border)]/60 flex items-center justify-between px-2 text-[11.5px] text-[var(--bz-ink-3)] tabular-nums">
+                {restPageCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setPage('content')}
+                    className="hover:text-[var(--bz-accent)]"
+                  >
+                    {en ? `+ ${restPageCount} other pages (${restPagePv} PV)` : `其他 ${restPageCount} 个页面：${formatNumber(restPagePv)}`}
+                  </button>
+                ) : (
+                  <span>{en ? `${data.topPages.length} pages` : `共 ${data.topPages.length} 个受访页`}</span>
+                )}
+                <span>
+                  {en ? 'Total PV' : '合计'} <strong className="text-[var(--bz-ink-2)]">{formatNumber(data.totals.pv)}</strong>
+                </span>
+              </div>
             </div>
           ) : (
             <div className="py-10 text-center text-xs text-[var(--bz-ink-3)]">
@@ -1083,60 +1127,70 @@ export function OverviewPage() {
             <span>{en ? 'Entries' : '入口次数'}</span>
           </div>
 
-          {entryPages.length > 0 ? (
-            <div className="space-y-1 mt-2">
-              {entryPages.slice(0, 10).map((p) => {
-                const entryCount = p.entries ?? p.sessions;
-                const maxEntries = Math.max(
-                  ...entryPages.slice(0, 10).map((i) => i.entries ?? i.sessions),
-                  1,
-                );
-                const widthPct = Math.max(3, (entryCount / maxEntries) * 100);
-                const isSelected = filters.path === p.key;
-                return (
-                  <div key={p.key} className="group flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setFilter('path', isSelected ? undefined : p.key)}
-                      className={`relative flex-1 min-w-0 text-left rounded-lg overflow-hidden transition-all ${
-                        isSelected
-                          ? 'ring-1 ring-[var(--bz-teal)]/50 bg-[var(--bz-teal-soft)]/30'
-                          : 'hover:bg-[var(--bz-surface-muted)]/60'
-                      }`}
-                    >
-                      <div
-                        className="absolute inset-y-0 left-0 rounded-lg transition-all duration-500"
-                        style={{
-                          width: `${widthPct}%`,
-                          background: 'var(--bz-teal)',
-                          opacity: isSelected ? 0.22 : 0.1,
-                        }}
-                      />
-                      <div className="relative z-10 flex items-center justify-between gap-2 px-2.5 py-1.5">
-                        <span
-                          className={`text-[12.5px] truncate font-mono ${
-                            isSelected ? 'font-semibold text-[var(--bz-teal)]' : 'text-[var(--bz-ink)]'
-                          }`}
-                          title={`https://${activeSite.domain}${p.key}`}
-                        >
-                          {p.key}
-                        </span>
-                        <span className="text-[13px] font-bold tabular-nums text-[var(--bz-ink)] shrink-0">
-                          {formatNumber(entryCount)}
-                        </span>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setInspectedPath(p.key)}
-                      className="bz-btn-ghost p-1 text-[var(--bz-ink-3)] opacity-60 group-hover:opacity-100 hover:text-[var(--bz-accent)] shrink-0"
-                      title={en ? 'Inspect page' : '单页深度洞察'}
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                );
-              })}
+          {top10EntryItems.length > 0 ? (
+            <div className="space-y-1 mt-2 flex-1 flex flex-col justify-between">
+              <div className="space-y-1">
+                {top10EntryItems.map((p) => {
+                  const entryCount = p.entries ?? p.sessions;
+                  const maxEntries = Math.max(
+                    ...top10EntryItems.map((i) => i.entries ?? i.sessions),
+                    1,
+                  );
+                  const widthPct = Math.max(3, (entryCount / maxEntries) * 100);
+                  const isSelected = filters.path === p.key;
+                  return (
+                    <div key={p.key} className="group flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setInspectedPath(p.key)}
+                        className={`relative flex-1 min-w-0 text-left rounded-lg overflow-hidden transition-all ${
+                          isSelected
+                            ? 'ring-1 ring-[var(--bz-teal)]/50 bg-[var(--bz-teal-soft)]/30'
+                            : 'hover:bg-[var(--bz-surface-muted)]/60'
+                        }`}
+                      >
+                        <div
+                          className="absolute inset-y-0 left-0 rounded-lg transition-all duration-500"
+                          style={{
+                            width: `${widthPct}%`,
+                            background: 'var(--bz-teal)',
+                            opacity: isSelected ? 0.22 : 0.1,
+                          }}
+                        />
+                        <div className="relative z-10 flex items-center justify-between gap-2 px-2.5 py-1.5">
+                          <span
+                            className={`text-[12.5px] truncate font-mono ${
+                              isSelected ? 'font-semibold text-[var(--bz-teal)]' : 'text-[var(--bz-ink)]'
+                            }`}
+                            title={`https://${activeSite.domain}${p.key}`}
+                          >
+                            {p.key}
+                          </span>
+                          <span className="text-[13px] font-bold tabular-nums text-[var(--bz-ink)] shrink-0">
+                            {formatNumber(entryCount)}
+                          </span>
+                        </div>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="pt-2 mt-2 border-t border-[var(--bz-border)]/60 flex items-center justify-between px-2 text-[11.5px] text-[var(--bz-ink-3)] tabular-nums">
+                {restEntryCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setPage('content')}
+                    className="hover:text-[var(--bz-accent)]"
+                  >
+                    {en ? `+ ${restEntryCount} other pages (${restEntrySum})` : `其他 ${restEntryCount} 个入口页：${formatNumber(restEntrySum)}`}
+                  </button>
+                ) : (
+                  <span>{en ? `${entryPages.length} landing pages` : `共 ${entryPages.length} 个入口页`}</span>
+                )}
+                <span>
+                  {en ? 'Total Sessions' : '合计'} <strong className="text-[var(--bz-ink-2)]">{formatNumber(data.totals.sessions)}</strong>
+                </span>
+              </div>
             </div>
           ) : (
             <div className="py-10 text-center text-xs text-[var(--bz-ink-3)]">
@@ -1192,9 +1246,9 @@ export function OverviewPage() {
                   <span>{en ? 'Province' : '省份'}</span>
                   <span>{en ? 'Visitors' : '访客数'}</span>
                 </div>
-                {chinaProvinces.length > 0 ? (
+                {top10ChinaProvinces.length > 0 ? (
                   <div className="space-y-1 mt-1.5">
-                    {chinaProvinces.slice(0, 10).map((r, idx) => {
+                    {top10ChinaProvinces.map((r, idx) => {
                       const isSelected = filters.region === r.key;
                       const rankBg =
                         idx === 0
@@ -1238,6 +1292,16 @@ export function OverviewPage() {
                         </button>
                       );
                     })}
+                    {(restChinaProvincesUv > 0 || nonChinaUv > 0) && (
+                      <div className="pt-2 mt-1.5 border-t border-[var(--bz-border)]/60 flex items-center justify-between px-2 text-[11px] text-[var(--bz-ink-3)] tabular-nums">
+                        <span>
+                          {restChinaProvincesUv > 0 ? `其他省份 ${restChinaProvincesUv}` : ''}
+                          {restChinaProvincesUv > 0 && nonChinaUv > 0 ? ' · ' : ''}
+                          {nonChinaUv > 0 ? `海外/其他 ${nonChinaUv}` : ''}
+                        </span>
+                        <span>总计 {formatNumber(totalUv)}</span>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="py-10 text-center text-xs text-[var(--bz-ink-3)]">

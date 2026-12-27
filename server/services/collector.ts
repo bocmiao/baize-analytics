@@ -246,6 +246,74 @@ export class CollectorService {
           }
         }
 
+        // Auto-recover dropped initial pageview if an interaction/heartbeat arrives for an unseen page_id
+        if ((ev.type === 'heartbeat' || ev.type === 'event') && ev.page_id) {
+          const hasPvForPage = this.db.get<{ id: string }>(
+            `SELECT id FROM events
+             WHERE site_id = ? AND visitor_hash = ? AND page_id = ? AND event_type = 'pageview'
+             LIMIT 1`,
+            site.id,
+            visitorHash,
+            pageId,
+          );
+          if (!hasPvForPage) {
+            const recoveredId = `${site.id}:pv:${pageId}`;
+            const pvRes = this.db.run(
+              `INSERT OR IGNORE INTO events(
+                id, site_id, ts, event_type, event_name, visitor_hash, session_id, page_id,
+                is_new_visitor, path, title, referrer_host, channel, search_engine,
+                utm_source, utm_medium, utm_campaign, utm_term, utm_content,
+                country, region, city, isp, device, browser, browser_version, os, os_version,
+                screen, language, ip_hash, masked_ip, visible_ms, vital_name, vital_value,
+                revenue, currency, user_id_hash, props_json
+              ) VALUES (
+                ?, ?, ?, 'pageview', NULL, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, 0, NULL, NULL,
+                0, NULL, ?, '{}'
+              )`,
+              recoveredId,
+              site.id,
+              Math.max(0, ts - Math.min(Number(ev.visible_ms ?? 1000), 15_000)),
+              visitorHash,
+              sessionId,
+              pageId,
+              isNewVisitor,
+              path,
+              ev.title || '',
+              source.referrerHost,
+              source.channel,
+              source.searchEngine,
+              ev.utm_source ?? null,
+              ev.utm_medium ?? null,
+              ev.utm_campaign ?? null,
+              ev.utm_term ?? null,
+              ev.utm_content ?? null,
+              geo.country,
+              geo.region,
+              geo.city,
+              geo.isp,
+              ua.device,
+              ua.browser,
+              ua.browserVersion,
+              ua.os,
+              ua.osVersion,
+              ev.screen || '',
+              (ev.language || '').split(',')[0].trim(),
+              ipHash,
+              maskedIp,
+              userIdHash,
+            );
+            if (pvRes.changes > 0) {
+              accepted++;
+              cached.lastPvPath = path;
+              cached.lastPvTs = ts;
+            }
+          }
+        }
+
         const result = this.db.run(
           `INSERT OR IGNORE INTO events(
             id, site_id, ts, event_type, event_name, visitor_hash, session_id, page_id,

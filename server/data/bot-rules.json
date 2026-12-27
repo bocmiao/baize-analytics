@@ -5,7 +5,7 @@
     { "id": "anthropic", "name": "Anthropic / ClaudeBot", "category": "ai", "tokens": ["claudebot", "claude-user", "claude-searchbot", "anthropic-ai"] },
     { "id": "perplexity", "name": "PerplexityBot", "category": "ai", "tokens": ["perplexitybot", "perplexity-user"] },
     { "id": "google-ai", "name": "Google-Extended", "category": "ai", "tokens": ["google-extended", "google-cloudvertexbot"] },
-    { "id": "meta-ai", "name": "Meta-ExternalAgent", "category": "ai", "tokens": ["meta-externalagent", "meta-externalfetcher", "facebookbot"] },
+    { "id": "meta-ai", "name": "Meta-ExternalAgent", "category": "ai", "tokens": ["meta-externalagent", "meta-externalfetcher", "meta-webindexer", "facebookbot"] },
     { "id": "bytedance-ai", "name": "Bytespider / AI Scraper", "category": "ai", "tokens": ["bytespider", "cohere-ai", "diffbot", "ccbot", "amazonbot", "youbot", "applebot-extended", "duckassistbot", "mistralai-user", "deepseekbot", "hunyuanbot"] },
     { "id": "googlebot", "name": "Googlebot", "category": "search", "tokens": ["googlebot", "google-inspectiontool", "googleother", "adsbot-google", "mediapartners-google", "apis-google"] },
     { "id": "bingbot", "name": "Bingbot", "category": "search", "tokens": ["bingbot", "bingpreview", "adidxbot", "msnbot"] },
@@ -14,7 +14,7 @@
     { "id": "other-search", "name": "Search Crawler", "category": "search", "tokens": ["yandexbot", "duckduckbot", "applebot", "seznambot", "naverbot", "yeti/"] },
     { "id": "seo-scraper", "name": "SEO / Data Crawler", "category": "bot", "tokens": ["semrushbot", "ahrefsbot", "mj12bot", "dotbot", "blexbot", "dataforseobot", "barkrowler", "censysinspect", "zgrab", "httpx"] },
     { "id": "social-monitor", "name": "Preview / Monitor", "category": "bot", "tokens": ["facebookexternalhit", "slackbot", "twitterbot", "linkedinbot", "telegrambot", "discordbot", "whatsapp", "uptimerobot", "pingdom", "statuscake", "better uptime", "curl/", "wget/", "python-requests", "python-urllib", "aiohttp", "go-http-client", "okhttp", "axios/", "node-fetch", "undici", "scrapy"] },
-    { "id": "automation", "name": "Headless / Automation", "category": "bot", "tokens": ["headlesschrome", "phantomjs", "selenium", "playwright", "puppeteer", "chrome-lighthouse", "lighthouse", "pagespeed", "gtmetrix", "electron/"] },
+    { "id": "automation", "name": "Headless / Automation", "category": "bot", "tokens": ["headlesschrome", "phantomjs", "selenium", "playwright", "puppeteer", "chrome-lighthouse", "lighthouse", "pagespeed", "gtmetrix"] },
     { "id": "generic", "name": "Generic Bot", "category": "bot", "tokens": ["bot", "crawler", "spider"] }
   ]
 }

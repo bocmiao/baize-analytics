@@ -756,19 +756,20 @@ export class AnalyticsService {
     );
   }
 
-  getActiveVisitorCount(siteId: string, windowMs = 15 * 60_000): number {
-    const cutoff = Date.now() - windowMs;
+  getActiveVisitorCount(siteId: string, windowMs = 15 * 60_000, filters: AnalyticsFilters = {}): number {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const { sql, params } = buildFilterWhere(siteId, cutoff, now, filters);
     const row = this.db.get<{ cnt: number }>(
       `SELECT COUNT(DISTINCT visitor_hash) AS cnt
        FROM events
-       WHERE site_id = ? AND ts >= ? AND event_type IN ('pageview', 'event', 'heartbeat', 'revenue')`,
-      siteId,
-      cutoff,
+       WHERE ${sql} AND event_type = 'pageview'`,
+      ...params,
     );
     return row?.cnt ?? 0;
   }
 
-  getTodayPulse(siteId: string, timezone: string): TodayPulseSummary {
+  getTodayPulse(siteId: string, timezone: string, filters: AnalyticsFilters = {}): TodayPulseSummary {
     const now = Date.now();
     const todayStr = formatCivilDate(now, timezone);
     const yDate = new Date(`${todayStr}T12:00:00Z`);
@@ -782,7 +783,7 @@ export class AnalyticsService {
     const yesterdaySameTime = yesterdayStart + elapsedMs;
     const yesterdayEnd = civilTimeToUtcMs(yesterdayStr, 23, 59, 59, 999, timezone);
 
-    const rows48h = this.queryEvents(siteId, yesterdayStart, now);
+    const rows48h = this.queryEvents(siteId, yesterdayStart, now, filters);
     const todayRows: EventRow[] = [];
     const yFullRows: EventRow[] = [];
     const ySameRows: EventRow[] = [];
@@ -1037,8 +1038,8 @@ export class AnalyticsService {
       };
     }
 
-    const topPages = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.path }), 12, rowSessionIds);
-    const entryPages = this.getBreakdown(siteId, 'entry', bounds, filters, 12);
+    const topPages = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.path }), 200, rowSessionIds);
+    const entryPages = this.getBreakdown(siteId, 'entry', bounds, filters, 200);
     const topReferrers = computeDimensionBreakdown(
       currentRows,
       sessions,
@@ -1047,7 +1048,7 @@ export class AnalyticsService {
         label: r.referrer_host || '直接输入网址访问',
         extra: { channel: r.channel, engine: r.search_engine },
       }),
-      12,
+      200,
       rowSessionIds,
       'uv',
     );
@@ -1055,26 +1056,26 @@ export class AnalyticsService {
       currentRows,
       sessions,
       (r) => ({ key: r.channel, label: CHANNEL_LABELS[r.channel] ?? r.channel }),
-      8,
+      12,
       rowSessionIds,
     );
-    const topCountries = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.country }), 12, rowSessionIds);
+    const topCountries = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.country }), 50, rowSessionIds);
     const topRegions = computeDimensionBreakdown(
       currentRows,
       sessions,
       (r) => (r.region && r.region !== 'Unknown' ? { key: r.region, extra: { country: r.country } } : null),
-      35,
+      100,
       rowSessionIds,
     );
     const devices = computeDimensionBreakdown(
       currentRows,
       sessions,
       (r) => ({ key: r.device, label: DEVICE_LABELS[r.device] ?? r.device }),
-      5,
+      6,
       rowSessionIds,
     );
-    const browsers = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.browser }), 8, rowSessionIds);
-    const operatingSystems = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.os }), 8, rowSessionIds);
+    const browsers = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.browser }), 15, rowSessionIds);
+    const operatingSystems = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.os }), 15, rowSessionIds);
 
     return {
       from: bounds.fromIso,
@@ -1085,8 +1086,8 @@ export class AnalyticsService {
       delta,
       series,
       previousSeries,
-      activeVisitors: this.getActiveVisitorCount(siteId, 15 * 60_000),
-      todayPulse: this.getTodayPulse(siteId, timezone),
+      activeVisitors: this.getActiveVisitorCount(siteId, 15 * 60_000, filters),
+      todayPulse: this.getTodayPulse(siteId, timezone, filters),
       annotations: this.listAnnotations(siteId, fromCivil, toCivil),
       topPages,
       entryPages,
