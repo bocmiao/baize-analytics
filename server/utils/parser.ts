@@ -137,6 +137,10 @@ export function detectBot(ua: string, hints?: BotEnvHints): BotCheckResult {
     if (screen === '1280x1200' && /^en(-US)?$/i.test(lang)) {
       return { isBot: true, botName: 'Stealth Render Spider', category: 'search' };
     }
+    // Tencent Cloud SG automated dual-node link crawler (240d:c010:: / Tencent Building + en-US Windows Chrome)
+    if (/Tencent Building/i.test(hints.isp || '') && /^en(-US)?$/i.test(lang)) {
+      return { isBot: true, botName: 'Cloud Render Bot', category: 'bot' };
+    }
   }
 
   return { isBot: false, botName: '', category: null };
