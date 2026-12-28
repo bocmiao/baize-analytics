@@ -4,7 +4,7 @@ import { useApp } from '@/context/AppContext';
 
 export function EChartBox({
   option,
-  height = 290,
+  height = 280,
   onClick,
 }: {
   option: echarts.EChartsOption;
@@ -60,7 +60,7 @@ export function TrendAreaChart({
   seriesName,
   previousName = '上一周期',
   showLegend = false,
-  height = 290,
+  height = 260,
   chartType = 'area',
   annotations,
   valueFormatter,
@@ -80,12 +80,13 @@ export function TrendAreaChart({
 }) {
   const { theme } = useApp();
   const isDark = theme === 'dark';
-  const accent = isDark ? '#38bdf8' : '#0b69ff';
-  const prevColor = isDark ? '#fb923c' : '#f59e0b';
-  const gridLine = isDark ? 'rgba(148,163,184,0.1)' : 'rgba(15,23,42,0.06)';
-  const axisText = isDark ? '#94a3b8' : '#64748b';
+  // 1 (Light): Royal Blue #2563EB · 2 (Dark): Linear Indigo #818CF8
+  const accent = isDark ? '#818cf8' : '#2563eb';
+  // Quiet monochrome reference curve instead of loud orange dashed line
+  const prevColor = isDark ? 'rgba(255,255,255,0.22)' : '#cbd5e1';
+  const gridLine = isDark ? 'rgba(255,255,255,0.055)' : '#f1f1f3';
+  const axisText = isDark ? '#71717a' : '#71717a';
 
-  // Match milestone annotations (YYYY-MM-DD) onto chart labels (MM-DD)
   const markPoints: Array<{ name: string; coord: [number, number]; value: string; itemStyle: { color: string } }> = [];
   const markLines: Array<{ xAxis: number; name: string }> = [];
   if (annotations?.length) {
@@ -96,10 +97,10 @@ export function TrendAreaChart({
         const yVal = values[idx] ?? 0;
         const pinColor =
           note.category === 'campaign'
-            ? '#0d9488'
+            ? '#16a34a'
             : note.category === 'incident'
               ? '#e11d48'
-              : '#0b69ff';
+              : accent;
         markPoints.push({
           name: note.title,
           coord: [idx, yVal],
@@ -118,19 +119,10 @@ export function TrendAreaChart({
           name: seriesName,
           type: 'bar',
           cursor: onPointClick ? 'pointer' : 'default',
-          barMaxWidth: 20,
+          barMaxWidth: 16,
           itemStyle: {
-            borderRadius: [6, 6, 0, 0],
-            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: accent },
-              { offset: 1, color: isDark ? '#0284c7' : '#38bdf8' },
-            ]),
-          },
-          emphasis: {
-            itemStyle: {
-              shadowBlur: 12,
-              shadowColor: isDark ? 'rgba(56,189,248,0.35)' : 'rgba(11,105,255,0.28)',
-            },
+            borderRadius: [3, 3, 0, 0],
+            color: accent,
           },
           data: values,
         }
@@ -139,26 +131,35 @@ export function TrendAreaChart({
           name: seriesName,
           type: 'line',
           cursor: onPointClick ? 'pointer' : 'default',
-          smooth: 0.35,
-          showSymbol: values.length <= 24,
-          symbolSize: 6,
+          smooth: 0.22,
+          showSymbol: false,
+          symbol: 'circle',
+          symbolSize: 5,
           emphasis: {
-            scale: 1.45,
+            scale: 1.3,
             focus: 'series',
           },
-          lineStyle: { width: 2.5, color: accent },
-          itemStyle: { color: accent },
+          lineStyle: { width: 2, color: accent },
+          itemStyle: {
+            color: accent,
+            borderColor: isDark ? '#14161b' : '#ffffff',
+            borderWidth: 1.5,
+          },
           areaStyle: {
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: isDark ? 'rgba(56,189,248,0.28)' : 'rgba(11,105,255,0.2)' },
-              { offset: 1, color: isDark ? 'rgba(56,189,248,0.01)' : 'rgba(11,105,255,0.01)' },
+              { offset: 0, color: isDark ? 'rgba(129,140,248,0.16)' : 'rgba(37,99,235,0.11)' },
+              { offset: 1, color: isDark ? 'rgba(129,140,248,0.0)' : 'rgba(37,99,235,0.0)' },
             ]),
           },
           markLine: markLines.length
             ? {
                 silent: true,
                 symbol: 'none',
-                lineStyle: { type: 'dotted', color: isDark ? 'rgba(56,189,248,0.45)' : 'rgba(11,105,255,0.35)', width: 1.5 },
+                lineStyle: {
+                  type: 'dotted',
+                  color: isDark ? 'rgba(129,140,248,0.4)' : 'rgba(37,99,235,0.3)',
+                  width: 1.2,
+                },
                 label: { show: false },
                 data: markLines,
               }
@@ -166,12 +167,12 @@ export function TrendAreaChart({
           markPoint: markPoints.length
             ? {
                 symbol: 'pin',
-                symbolSize: 28,
+                symbolSize: 24,
                 label: { show: false },
                 tooltip: {
                   formatter: (p: unknown) => {
                     const item = p as { name?: string };
-                    return `<div style="font-weight:600">📌 里程碑标注</div><div>${item.name ?? ''}</div>`;
+                    return `<div style="font-weight:600">里程碑标注</div><div>${item.name ?? ''}</div>`;
                   },
                 },
                 data: markPoints,
@@ -181,33 +182,46 @@ export function TrendAreaChart({
         };
 
   const option: echarts.EChartsOption = {
-    animationDuration: 420,
-    animationDurationUpdate: 380,
+    animationDuration: 340,
+    animationDurationUpdate: 300,
     animationEasing: 'cubicOut',
     animationEasingUpdate: 'cubicOut',
     legend:
       showLegend && previousValues && previousValues.length
         ? {
-            top: 0,
-            right: 8,
+            top: 2,
+            right: 12,
             icon: 'roundRect',
-            itemWidth: 12,
-            itemHeight: 3,
-            textStyle: { color: axisText, fontSize: 11.5 },
+            itemWidth: 10,
+            itemHeight: 2.5,
+            textStyle: { color: axisText, fontSize: 11 },
             data: [seriesName, previousName],
           }
         : undefined,
-    grid: { top: showLegend && previousValues?.length ? 34 : 24, right: 20, bottom: 28, left: 16, containLabel: true },
+    grid: {
+      top: showLegend && previousValues?.length ? 30 : 18,
+      right: 16,
+      bottom: 24,
+      left: 12,
+      containLabel: true,
+    },
     tooltip: {
       trigger: 'axis',
-      backgroundColor: isDark ? '#182235' : '#ffffff',
-      borderColor: isDark ? 'rgba(148,163,184,0.2)' : 'rgba(15,23,42,0.08)',
+      backgroundColor: isDark ? '#181a20' : '#ffffff',
+      borderColor: isDark ? 'rgba(255,255,255,0.1)' : '#e4e4e7',
       borderWidth: 1,
-      padding: [10, 14],
-      textStyle: { color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 12 },
+      padding: [9, 12],
+      extraCssText: isDark
+        ? 'border-radius: 8px; box-shadow: 0 12px 28px rgba(0,0,0,0.55); font-variant-numeric: tabular-nums;'
+        : 'border-radius: 8px; box-shadow: 0 10px 24px rgba(9,9,11,0.09); font-variant-numeric: tabular-nums;',
+      textStyle: { color: isDark ? '#f4f4f5' : '#09090b', fontSize: 12 },
       axisPointer: {
         type: chartType === 'bar' ? 'shadow' : 'line',
-        lineStyle: { color: accent, width: 1, type: 'dashed' },
+        lineStyle: {
+          color: isDark ? 'rgba(255,255,255,0.18)' : '#d4d4d8',
+          width: 1,
+          type: 'solid',
+        },
       },
       valueFormatter: valueFormatter
         ? (v) => (typeof v === 'number' ? valueFormatter(v) : String(v ?? '—'))
@@ -239,9 +253,9 @@ export function TrendAreaChart({
               id: 'previous-line',
               name: previousName,
               type: 'line' as const,
-              smooth: 0.35,
+              smooth: 0.22,
               showSymbol: false,
-              lineStyle: { width: 1.75, type: 'dashed' as const, color: prevColor },
+              lineStyle: { width: 1.5, type: 'dashed' as const, color: prevColor },
               itemStyle: { color: prevColor },
               data: previousValues.slice(0, values.length),
             },
@@ -271,7 +285,7 @@ export function DonutChart({
   data,
   centerLabel,
   centerValue,
-  height = 240,
+  height = 225,
 }: {
   data: Array<{ name: string; value: number }>;
   centerLabel?: string;
@@ -280,23 +294,26 @@ export function DonutChart({
 }) {
   const { theme } = useApp();
   const isDark = theme === 'dark';
-  const palette = ['#0b69ff', '#06b6d4', '#0d9488', '#6366f1', '#f59e0b', '#ec4899'];
+  const palette = isDark
+    ? ['#818cf8', '#6366f1', '#4f46e5', '#94a3b8', '#52525b', '#3f3f46']
+    : ['#2563eb', '#60a5fa', '#93c5fd', '#64748b', '#94a3b8', '#cbd5e1'];
 
   const option: echarts.EChartsOption = {
     color: palette,
     tooltip: {
       trigger: 'item',
-      backgroundColor: isDark ? '#182235' : '#ffffff',
-      borderColor: isDark ? 'rgba(148,163,184,0.2)' : 'rgba(15,23,42,0.08)',
-      textStyle: { color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 12 },
+      backgroundColor: isDark ? '#181a20' : '#ffffff',
+      borderColor: isDark ? 'rgba(255,255,255,0.1)' : '#e4e4e7',
+      extraCssText: 'border-radius: 8px;',
+      textStyle: { color: isDark ? '#f4f4f5' : '#09090b', fontSize: 12 },
       formatter: '{b}: <b>{c}</b> ({d}%)',
     },
     legend: {
       bottom: 0,
       icon: 'circle',
-      itemWidth: 8,
-      itemHeight: 8,
-      textStyle: { color: isDark ? '#94a3b8' : '#475569', fontSize: 11 },
+      itemWidth: 7,
+      itemHeight: 7,
+      textStyle: { color: isDark ? '#a1a1aa' : '#52525b', fontSize: 11 },
     },
     title: centerValue
       ? {
@@ -306,24 +323,24 @@ export function DonutChart({
           top: '35%',
           textStyle: {
             fontSize: 18,
-            fontWeight: 700,
-            color: isDark ? '#f1f5f9' : '#0f172a',
+            fontWeight: 600,
+            color: isDark ? '#f4f4f5' : '#09090b',
           },
           subtextStyle: {
             fontSize: 11,
-            color: isDark ? '#94a3b8' : '#64748b',
+            color: '#71717a',
           },
         }
       : undefined,
     series: [
       {
         type: 'pie',
-        radius: ['58%', '78%'],
+        radius: ['60%', '78%'],
         center: ['50%', '43%'],
         avoidLabelOverlap: true,
         itemStyle: {
-          borderRadius: 6,
-          borderColor: isDark ? '#111827' : '#ffffff',
+          borderRadius: 4,
+          borderColor: isDark ? '#14161b' : '#ffffff',
           borderWidth: 2,
         },
         label: { show: false },
@@ -346,16 +363,17 @@ export function LivePulseBarChart({
 }) {
   const { theme } = useApp();
   const isDark = theme === 'dark';
-  const axisText = isDark ? '#94a3b8' : '#64748b';
+  const axisText = '#71717a';
 
   const option: echarts.EChartsOption = {
-    animationDuration: 300,
-    grid: { top: 12, right: 8, bottom: 24, left: 8, containLabel: true },
+    animationDuration: 260,
+    grid: { top: 10, right: 8, bottom: 22, left: 8, containLabel: true },
     tooltip: {
       trigger: 'axis',
-      backgroundColor: isDark ? '#182235' : '#ffffff',
-      borderColor: isDark ? 'rgba(148,163,184,0.2)' : 'rgba(15,23,42,0.08)',
-      textStyle: { color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 12 },
+      backgroundColor: isDark ? '#181a20' : '#ffffff',
+      borderColor: isDark ? 'rgba(255,255,255,0.1)' : '#e4e4e7',
+      extraCssText: 'border-radius: 8px; font-variant-numeric: tabular-nums;',
+      textStyle: { color: isDark ? '#f4f4f5' : '#09090b', fontSize: 12 },
     },
     xAxis: {
       type: 'category',
@@ -367,20 +385,17 @@ export function LivePulseBarChart({
     yAxis: {
       type: 'value',
       splitNumber: 3,
-      splitLine: { lineStyle: { color: isDark ? 'rgba(148,163,184,0.08)' : 'rgba(15,23,42,0.05)' } },
+      splitLine: { lineStyle: { color: isDark ? 'rgba(255,255,255,0.055)' : '#f1f1f3' } },
       axisLabel: { color: axisText, fontSize: 10 },
     },
     series: [
       {
         name: '每分钟浏览量',
         type: 'bar',
-        barMaxWidth: 14,
+        barMaxWidth: 12,
         itemStyle: {
-          borderRadius: [5, 5, 0, 0],
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: '#0d9488' },
-            { offset: 1, color: '#06b6d4' },
-          ]),
+          borderRadius: [3, 3, 0, 0],
+          color: isDark ? '#818cf8' : '#2563eb',
         },
         data: values,
       },
@@ -464,7 +479,7 @@ function normalizeChinaRegionName(raw: string): string {
 
 export function ChinaGeoMap({
   data,
-  height = 340,
+  height = 290,
   unitLabel = '访客数',
   onSelectRegion,
 }: {
@@ -501,14 +516,15 @@ export function ChinaGeoMap({
     value: d.value,
     rawName: d.name,
   }));
-  const maxVal = Math.max(...normalized.map((d) => d.value), 10);
+  const maxVal = Math.max(...normalized.map((d) => d.value), 5);
 
   const option: echarts.EChartsOption = {
     tooltip: {
       trigger: 'item',
-      backgroundColor: isDark ? '#182235' : '#ffffff',
-      borderColor: isDark ? 'rgba(148,163,184,0.2)' : 'rgba(15,23,42,0.08)',
-      textStyle: { color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 12 },
+      backgroundColor: isDark ? '#181a20' : '#ffffff',
+      borderColor: isDark ? 'rgba(255,255,255,0.1)' : '#e4e4e7',
+      extraCssText: 'border-radius: 8px; font-variant-numeric: tabular-nums;',
+      textStyle: { color: isDark ? '#f4f4f5' : '#09090b', fontSize: 12 },
       formatter: (params: unknown) => {
         const p = params as { name?: string; value?: number };
         const val = Number.isFinite(p.value) ? `${unitLabel}：<b>${p.value?.toLocaleString()}</b>` : '暂无访问';
@@ -518,33 +534,33 @@ export function ChinaGeoMap({
     visualMap: {
       min: 0,
       max: maxVal,
-      left: 12,
-      bottom: 12,
-      itemWidth: 10,
-      itemHeight: 72,
+      left: 8,
+      bottom: 8,
+      itemWidth: 8,
+      itemHeight: 60,
       text: ['高', '低'],
-      textStyle: { color: isDark ? '#94a3b8' : '#64748b', fontSize: 11 },
+      textStyle: { color: '#71717a', fontSize: 10.5 },
       inRange: {
         color: isDark
-          ? ['#182235', '#1d4ed8', '#0284c7', '#38bdf8']
-          : ['#eef2ff', '#93c5fd', '#2563eb', '#0b4fd6'],
+          ? ['#1d2030', '#3d4278', '#6366f1', '#818cf8']
+          : ['#e8f0fe', '#93c5fd', '#3b82f6', '#1d4ed8'],
       },
     },
     series: [
       {
-        name: '地域浏览量',
+        name: '地域分布',
         type: 'map',
         map: 'baize-china',
         roam: false,
         zoom: 1.18,
         emphasis: {
-          label: { show: true, color: isDark ? '#fff' : '#0f172a', fontSize: 11 },
-          itemStyle: { areaColor: '#06b6d4' },
+          label: { show: true, color: isDark ? '#f4f4f5' : '#09090b', fontSize: 11 },
+          itemStyle: { areaColor: isDark ? '#a5b4fc' : '#2563eb' },
         },
         itemStyle: {
-          areaColor: isDark ? '#162033' : '#f1f5f9',
-          borderColor: isDark ? '#283650' : '#cbd5e1',
-          borderWidth: 0.7,
+          areaColor: isDark ? '#1b1d24' : '#f4f4f5',
+          borderColor: isDark ? '#2c303c' : '#d4d4d8',
+          borderWidth: 0.65,
         },
         data: normalized,
       },

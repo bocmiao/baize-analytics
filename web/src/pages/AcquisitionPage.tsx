@@ -35,6 +35,7 @@ const UTM_PRESETS = [
   { label: '邮件周刊', src: 'newsletter', med: 'email' },
 ];
 import { DonutChart } from '@/components/charts/EChart';
+import { ReferrerIcon } from '@/components/ui/BrandIcons';
 import { channelLabel, formatDuration, formatNumber, formatPercent } from '@/lib/format';
 
 export function AcquisitionPage() {
@@ -243,6 +244,14 @@ export function AcquisitionPage() {
                 items={items.map((i) => ({
                   key: i.key,
                   label: sourceDim === 'channel' && tab === 'sources' ? channelLabel(i.key, lang) : i.label,
+                  icon:
+                    tab === 'sources' ? (
+                      <ReferrerIcon
+                        host={sourceDim === 'channel' ? (i.key === 'direct' ? '(direct)' : i.key) : i.key}
+                        channel={sourceDim === 'channel' ? i.key : String(i.extra?.channel || '')}
+                        size={15}
+                      />
+                    ) : undefined,
                   value: i.pv,
                   share: i.share,
                   subText: `${i.uv} UV`,

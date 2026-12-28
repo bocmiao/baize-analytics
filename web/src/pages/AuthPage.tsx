@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowRight, KeyRound, Lock, Sparkles, User } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useApp } from '@/context/AppContext';
+import { BaizeLogoMark } from '@/components/ui/BrandIcons';
 
 export function AuthPage({ mode }: { mode: 'login' | 'setup' }) {
   const { setupRequired, setupTokenRequired, refreshAuth, refreshSites } = useApp();
@@ -49,32 +50,16 @@ export function AuthPage({ mode }: { mode: 'login' | 'setup' }) {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bz-bg)] flex flex-col items-center justify-center p-5 relative overflow-hidden">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[680px] h-[360px] rounded-full blur-3xl opacity-30"
-        style={{
-          background:
-            'radial-gradient(ellipse at center, rgba(11,105,255,0.4) 0%, rgba(6,182,212,0.2) 50%, transparent 72%)',
-        }}
-      />
-
-      <div className="relative z-10 w-full max-w-[420px]">
-        <a href="/" className="flex items-center justify-center gap-3 mb-7">
-          <img
-            src="/brand/baize-head-96.png"
-            alt="白泽"
-            className="w-11 h-11 rounded-2xl shadow-sm"
-          />
-          <div>
-            <div className="text-xl font-bold tracking-tight text-[var(--bz-ink)]">白泽统计</div>
-            <div className="text-[11px] font-semibold tracking-widest text-[var(--bz-accent)]">
-              BAIZE ANALYTICS 2.0
-            </div>
-          </div>
+    <div className="min-h-screen bg-[var(--bz-bg)] flex flex-col items-center justify-center p-5">
+      <div className="w-full max-w-[390px]">
+        <a href="/" className="flex items-center justify-center gap-2.5 mb-6">
+          <BaizeLogoMark size={28} />
+          <span className="text-[17px] font-semibold tracking-tight text-[var(--bz-ink)]">
+            白泽统计
+          </span>
         </a>
 
-        <div className="bz-card p-7" style={{ boxShadow: 'var(--bz-shadow-pop)' }}>
+        <div className="bz-card p-6 sm:p-7" style={{ boxShadow: 'var(--bz-shadow-canvas)' }}>
           <div className="mb-6">
             <h1 className="text-xl font-bold tracking-tight text-[var(--bz-ink)]">
               {isSetup ? '初始化管理员账号' : '欢迎回到白泽'}

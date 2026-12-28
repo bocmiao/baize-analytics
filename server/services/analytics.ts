@@ -574,9 +574,16 @@ function computeDimensionBreakdown(
         sessionIds: new Set(),
         entries: 0,
         exits: 0,
-        extra: hit.extra,
+        extra: hit.extra ? { ...hit.extra } : undefined,
       };
       groups.set(hit.key, g);
+    } else if (hit.extra) {
+      if (!g.extra) g.extra = {};
+      for (const [ek, ev] of Object.entries(hit.extra)) {
+        if (ev !== null && ev !== undefined && ev !== '' && !g.extra[ek]) {
+          g.extra[ek] = ev;
+        }
+      }
     }
     g.pv++;
     g.visitors.add(r.visitor_hash);
@@ -1038,8 +1045,80 @@ export class AnalyticsService {
       };
     }
 
-    const topPages = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.path }), 200, rowSessionIds);
-    const entryPages = this.getBreakdown(siteId, 'entry', bounds, filters, 200);
+    // Build path -> latest non-empty page title lookup in memory (zero extra SQL queries)
+    const pageTitleByPath = new Map<string, string>();
+    for (const r of currentRows) {
+      if (r.event_type === 'pageview' && r.path && r.title && r.title.trim()) {
+        pageTitleByPath.set(r.path, r.title.trim());
+      }
+    }
+
+    const buildSessionEndpointBreakdown = (kind: 'entry' | 'exit', limit = 200): BreakdownItem[] => {
+      const map = new Map<string, { sessions: SessionAggregate[]; visitors: Set<string>; ips: Set<string> }>();
+      let total = 0;
+      for (const s of sessions.values()) {
+        if (s.pageviews === 0) continue;
+        const key = kind === 'entry' ? s.entryPath : s.exitPath;
+        total++;
+        const g = map.get(key) ?? { sessions: [], visitors: new Set(), ips: new Set() };
+        g.sessions.push(s);
+        g.visitors.add(s.visitorHash);
+        if (s.ipHash) g.ips.add(s.ipHash);
+        map.set(key, g);
+      }
+      return [...map.entries()]
+        .sort(([, a], [, b]) => b.sessions.length - a.sessions.length)
+        .slice(0, limit)
+        .map(([key, g]) => {
+          const cnt = g.sessions.length;
+          const bounces = g.sessions.filter((s) => s.bounced).length;
+          const dur = g.sessions.reduce((acc, s) => acc + s.durationSec, 0);
+          const title = pageTitleByPath.get(key);
+          return {
+            key,
+            label: key,
+            pv: g.sessions.reduce((acc, s) => acc + s.pageviews, 0),
+            uv: g.visitors.size,
+            uniqueIps: g.ips.size,
+            sessions: cnt,
+            bounceRate: cnt > 0 ? Number((bounces / cnt).toFixed(4)) : 0,
+            avgDuration: cnt > 0 ? Math.round(dur / cnt) : 0,
+            share: total > 0 ? Number(((cnt / total) * 100).toFixed(1)) : 0,
+            entries: kind === 'entry' ? cnt : undefined,
+            exits: kind === 'exit' ? cnt : undefined,
+            extra: title ? { title } : undefined,
+          };
+        });
+    };
+
+    const topPages = computeDimensionBreakdown(
+      currentRows,
+      sessions,
+      (r) => ({ key: r.path, extra: r.title ? { title: r.title.trim() } : undefined }),
+      200,
+      rowSessionIds,
+    );
+    const entryPages = buildSessionEndpointBreakdown('entry', 200);
+    const exitPages = buildSessionEndpointBreakdown('exit', 200);
+
+    const dirRules = this.db.all<{ name: string; prefix: string }>(
+      'SELECT name, prefix FROM directory_rules WHERE site_id = ? ORDER BY length(prefix) DESC',
+      siteId,
+    );
+    const directories = computeDimensionBreakdown(
+      currentRows,
+      sessions,
+      (r) => {
+        const matched = dirRules.find((rule) => r.path.startsWith(rule.prefix));
+        if (matched) return { key: matched.prefix, label: matched.name };
+        const seg = r.path.split('/').filter(Boolean)[0];
+        const prefix = seg ? `/${seg}` : '/';
+        return { key: prefix, label: seg ? `/${seg}` : '首页 (/)' };
+      },
+      50,
+      rowSessionIds,
+    );
+
     const topReferrers = computeDimensionBreakdown(
       currentRows,
       sessions,
@@ -1058,14 +1137,60 @@ export class AnalyticsService {
       (r) => ({ key: r.channel, label: CHANNEL_LABELS[r.channel] ?? r.channel }),
       12,
       rowSessionIds,
+      'uv',
     );
-    const topCountries = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.country }), 50, rowSessionIds);
+    const searchEngines = computeDimensionBreakdown(
+      currentRows,
+      sessions,
+      (r) =>
+        r.search_engine && r.channel === 'search'
+          ? { key: r.search_engine, label: r.search_engine, extra: { host: r.referrer_host } }
+          : null,
+      30,
+      rowSessionIds,
+      'uv',
+    );
+    const aiSources = computeDimensionBreakdown(
+      currentRows,
+      sessions,
+      (r) =>
+        r.channel === 'ai'
+          ? {
+              key: r.search_engine || r.referrer_host || 'AI 助手',
+              label: r.search_engine || r.referrer_host || 'AI 助手',
+              extra: { host: r.referrer_host, channel: 'ai' },
+            }
+          : null,
+      30,
+      rowSessionIds,
+      'uv',
+    );
+    const topCountries = computeDimensionBreakdown(
+      currentRows,
+      sessions,
+      (r) => ({ key: r.country }),
+      50,
+      rowSessionIds,
+      'uv',
+    );
     const topRegions = computeDimensionBreakdown(
       currentRows,
       sessions,
       (r) => (r.region && r.region !== 'Unknown' ? { key: r.region, extra: { country: r.country } } : null),
       100,
       rowSessionIds,
+      'uv',
+    );
+    const topCities = computeDimensionBreakdown(
+      currentRows,
+      sessions,
+      (r) =>
+        r.city && r.city !== 'Unknown'
+          ? { key: r.city, extra: { region: r.region, country: r.country } }
+          : null,
+      80,
+      rowSessionIds,
+      'uv',
     );
     const devices = computeDimensionBreakdown(
       currentRows,
@@ -1073,9 +1198,24 @@ export class AnalyticsService {
       (r) => ({ key: r.device, label: DEVICE_LABELS[r.device] ?? r.device }),
       6,
       rowSessionIds,
+      'uv',
     );
-    const browsers = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.browser }), 15, rowSessionIds);
-    const operatingSystems = computeDimensionBreakdown(currentRows, sessions, (r) => ({ key: r.os }), 15, rowSessionIds);
+    const browsers = computeDimensionBreakdown(
+      currentRows,
+      sessions,
+      (r) => ({ key: r.browser }),
+      20,
+      rowSessionIds,
+      'uv',
+    );
+    const operatingSystems = computeDimensionBreakdown(
+      currentRows,
+      sessions,
+      (r) => ({ key: r.os }),
+      20,
+      rowSessionIds,
+      'uv',
+    );
 
     return {
       from: bounds.fromIso,
@@ -1091,10 +1231,15 @@ export class AnalyticsService {
       annotations: this.listAnnotations(siteId, fromCivil, toCivil),
       topPages,
       entryPages,
+      exitPages,
+      directories,
       topReferrers,
       topSources,
+      searchEngines,
+      aiSources,
       topCountries,
       topRegions,
+      topCities,
       devices,
       browsers,
       operatingSystems,
@@ -1375,7 +1520,7 @@ export class AnalyticsService {
       utm_source: (r) => (r.utm_source ? { key: r.utm_source } : null),
       utm_medium: (r) => (r.utm_medium ? { key: r.utm_medium } : null),
       utm_campaign: (r) => (r.utm_campaign ? { key: r.utm_campaign, extra: { source: r.utm_source, medium: r.utm_medium } } : null),
-      page: (r) => ({ key: r.path, label: r.path }),
+      page: (r) => ({ key: r.path, label: r.path, extra: r.title ? { title: r.title.trim() } : undefined }),
       country: (r) => ({ key: r.country }),
       region: (r) => (r.region && r.region !== 'Unknown' ? { key: r.region, extra: { country: r.country } } : null),
       city: (r) => (r.city && r.city !== 'Unknown' ? { key: r.city, extra: { region: r.region, country: r.country } } : null),

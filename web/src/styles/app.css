@@ -3,63 +3,82 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ============================================================================
- * Baize Analytics v2 — "青瓷白 Porcelain Daylight × 曜石夜 Obsidian Observatory"
- * Single source of truth for all surfaces, typography, borders, and charts.
+ * Baize Analytics v2 — "1 + 2" Precision Workbench Design System
+ * Light (1): Dub.co × Vercel Web Analytics — Zinc Daylight & Inset White Canvas
+ * Dark  (2): Linear × Raycast — Pure Neutral Graphite & Crisp Hairline Hierarchy
  * ============================================================================ */
 
 :root,
 html[data-theme="light"] {
-  --bz-bg: #f6f8fb;
+  --bz-bg: #f6f6f7;
+  --bz-canvas: #ffffff;
   --bz-surface: #ffffff;
-  --bz-surface-muted: #f1f5f9;
-  --bz-surface-hover: #f8fafc;
-  --bz-ink: #0f172a;
-  --bz-ink-2: #475569;
-  --bz-ink-3: #64748b;
-  --bz-border: rgba(15, 23, 42, 0.08);
-  --bz-border-strong: rgba(15, 23, 42, 0.16);
-  --bz-accent: #0b69ff;
-  --bz-accent-hover: #0054db;
-  --bz-accent-soft: rgba(11, 105, 255, 0.09);
-  --bz-cyan: #06b6d4;
-  --bz-teal: #0d9488;
-  --bz-teal-soft: rgba(13, 148, 136, 0.11);
+  --bz-surface-muted: #f3f4f6;
+  --bz-surface-hover: #f8f8f9;
+  --bz-ink: #09090b;
+  --bz-ink-2: #52525b;
+  --bz-ink-3: #71717a;
+  --bz-ink-4: #a1a1aa;
+  --bz-border: #e4e4e7;
+  --bz-border-subtle: #f1f1f3;
+  --bz-border-strong: #d4d4d8;
+  --bz-accent: #2563eb;
+  --bz-accent-hover: #1d4ed8;
+  --bz-accent-soft: rgba(37, 99, 235, 0.08);
+  --bz-cyan: #2563eb;
+  --bz-teal: #16a34a;
+  --bz-teal-soft: rgba(22, 163, 74, 0.1);
   --bz-rose: #e11d48;
-  --bz-rose-soft: rgba(225, 29, 72, 0.1);
+  --bz-rose-soft: rgba(225, 29, 72, 0.09);
   --bz-amber: #d97706;
-  --bz-amber-soft: rgba(217, 119, 6, 0.12);
-  --bz-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.025);
-  --bz-shadow-pop: 0 16px 40px rgba(15, 23, 42, 0.12), 0 2px 8px rgba(15, 23, 42, 0.05);
-  --bz-grid-line: rgba(15, 23, 42, 0.06);
-  --bz-axis-text: #64748b;
+  --bz-amber-soft: rgba(217, 119, 6, 0.1);
+  --bz-bar-fill: rgba(24, 24, 27, 0.046);
+  --bz-bar-fill-active: rgba(37, 99, 235, 0.11);
+  --bz-primary-btn-bg: #18181b;
+  --bz-primary-btn-fg: #ffffff;
+  --bz-primary-btn-hover: #27272a;
+  --bz-shadow-canvas: 0 1px 3px rgba(9, 9, 11, 0.04), 0 1px 2px rgba(9, 9, 11, 0.02);
+  --bz-shadow-card: 0 1px 2px rgba(9, 9, 11, 0.025);
+  --bz-shadow-pop: 0 14px 36px -6px rgba(9, 9, 11, 0.13), 0 2px 6px rgba(9, 9, 11, 0.05);
+  --bz-grid-line: #f1f1f3;
+  --bz-axis-text: #71717a;
   color-scheme: light;
 }
 
 html[data-theme="dark"],
 html.dark {
-  --bz-bg: #090e1a;
-  --bz-surface: #111827;
-  --bz-surface-muted: #182235;
-  --bz-surface-hover: #1e293b;
-  --bz-ink: #f1f5f9;
-  --bz-ink-2: #94a3b8;
-  --bz-ink-3: #64748b;
-  --bz-border: rgba(148, 163, 184, 0.12);
-  --bz-border-strong: rgba(148, 163, 184, 0.24);
-  --bz-accent: #38bdf8;
-  --bz-accent-hover: #0ea5e9;
-  --bz-accent-soft: rgba(56, 189, 248, 0.13);
-  --bz-cyan: #22d3ee;
-  --bz-teal: #34d399;
-  --bz-teal-soft: rgba(52, 211, 153, 0.14);
+  --bz-bg: #0b0c0e;
+  --bz-canvas: #111216;
+  --bz-surface: #14161b;
+  --bz-surface-muted: #1a1c23;
+  --bz-surface-hover: #1e2129;
+  --bz-ink: #f4f4f5;
+  --bz-ink-2: #a1a1aa;
+  --bz-ink-3: #71717a;
+  --bz-ink-4: #52525b;
+  --bz-border: rgba(255, 255, 255, 0.08);
+  --bz-border-subtle: rgba(255, 255, 255, 0.045);
+  --bz-border-strong: rgba(255, 255, 255, 0.14);
+  --bz-accent: #818cf8;
+  --bz-accent-hover: #6366f1;
+  --bz-accent-soft: rgba(129, 140, 248, 0.13);
+  --bz-cyan: #818cf8;
+  --bz-teal: #4ade80;
+  --bz-teal-soft: rgba(74, 222, 128, 0.12);
   --bz-rose: #fb7185;
-  --bz-rose-soft: rgba(251, 113, 133, 0.14);
+  --bz-rose-soft: rgba(251, 113, 133, 0.13);
   --bz-amber: #fbbf24;
-  --bz-amber-soft: rgba(251, 191, 36, 0.14);
-  --bz-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 8px 24px rgba(0, 0, 0, 0.22);
-  --bz-shadow-pop: 0 20px 48px rgba(0, 0, 0, 0.48);
-  --bz-grid-line: rgba(148, 163, 184, 0.1);
-  --bz-axis-text: #94a3b8;
+  --bz-amber-soft: rgba(251, 191, 36, 0.13);
+  --bz-bar-fill: rgba(255, 255, 255, 0.055);
+  --bz-bar-fill-active: rgba(129, 140, 248, 0.16);
+  --bz-primary-btn-bg: #ededef;
+  --bz-primary-btn-fg: #09090b;
+  --bz-primary-btn-hover: #ffffff;
+  --bz-shadow-canvas: 0 1px 4px rgba(0, 0, 0, 0.5);
+  --bz-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --bz-shadow-pop: 0 20px 48px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --bz-grid-line: rgba(255, 255, 255, 0.055);
+  --bz-axis-text: #71717a;
   color-scheme: dark;
 }
 
@@ -70,6 +89,7 @@ html.dark {
     color: var(--bz-ink);
     font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
       "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     margin: 0;
@@ -83,7 +103,7 @@ html.dark {
 
   button:disabled {
     cursor: not-allowed;
-    opacity: 0.55;
+    opacity: 0.5;
   }
 }
 
@@ -95,27 +115,27 @@ html.dark {
   .bz-card {
     background: var(--bz-surface);
     border: 1px solid var(--bz-border);
-    border-radius: 16px;
+    border-radius: 10px;
     box-shadow: var(--bz-shadow-card);
   }
 
   .bz-glass {
-    background: color-mix(in srgb, var(--bz-surface) 84%, transparent);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    background: color-mix(in srgb, var(--bz-canvas) 88%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
 
   .bz-input {
     display: block;
     width: 100%;
-    border-radius: 10px;
+    border-radius: 8px;
     border: 1px solid var(--bz-border-strong);
     background: var(--bz-surface);
     color: var(--bz-ink);
-    padding: 8.5px 12px;
-    font-size: 13.5px;
+    padding: 7.5px 11px;
+    font-size: 13px;
     line-height: 1.45;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
   }
 
   .bz-input:focus {
@@ -132,19 +152,19 @@ html.dark {
     width: 100%;
     appearance: none;
     -webkit-appearance: none;
-    border-radius: 10px;
+    border-radius: 8px;
     border: 1px solid var(--bz-border-strong);
     background-color: var(--bz-surface);
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
-    background-position: right 11px center;
-    background-size: 15px 15px;
+    background-position: right 10px center;
+    background-size: 14px 14px;
     color: var(--bz-ink);
-    padding: 8.5px 34px 8.5px 12px;
-    font-size: 13.5px;
+    padding: 7.5px 32px 7.5px 11px;
+    font-size: 13px;
     line-height: 1.45;
     cursor: pointer;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition: border-color 0.14s ease, box-shadow 0.14s ease;
   }
 
   .bz-select:focus {
@@ -157,59 +177,60 @@ html.dark {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    border-radius: 10px;
-    border: 0;
-    padding: 9px 16px;
-    font-size: 14px;
+    gap: 7px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    padding: 7.5px 14px;
+    font-size: 13px;
     font-weight: 600;
-    color: #ffffff;
-    background: linear-gradient(135deg, #0b69ff 0%, #0284c7 100%);
-    box-shadow: 0 1px 2px rgba(11, 105, 255, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-    transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease;
+    color: var(--bz-primary-btn-fg);
+    background: var(--bz-primary-btn-bg);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    transition: background-color 0.14s ease, transform 0.1s ease, opacity 0.14s ease;
   }
 
   .bz-btn-primary:hover:not(:disabled) {
-    filter: brightness(1.06);
-    box-shadow: 0 6px 18px rgba(11, 105, 255, 0.28);
+    background: var(--bz-primary-btn-hover);
   }
 
   .bz-btn-primary:active:not(:disabled) {
-    transform: translateY(1px);
+    transform: translateY(0.5px);
   }
 
   .bz-btn-secondary {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    border-radius: 10px;
-    border: 1px solid var(--bz-border-strong);
-    padding: 8px 14px;
-    font-size: 13px;
+    gap: 6px;
+    border-radius: 8px;
+    border: 1px solid var(--bz-border);
+    padding: 6.5px 11px;
+    font-size: 12.5px;
     font-weight: 500;
     color: var(--bz-ink);
     background: var(--bz-surface);
-    transition: background-color 0.15s ease, border-color 0.15s ease;
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.02);
+    transition: background-color 0.14s ease, border-color 0.14s ease;
   }
 
   .bz-btn-secondary:hover:not(:disabled) {
-    background: var(--bz-surface-muted);
+    background: var(--bz-surface-hover);
+    border-color: var(--bz-border-strong);
   }
 
   .bz-btn-ghost {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    border-radius: 9px;
+    gap: 5px;
+    border-radius: 7px;
     border: 0;
-    padding: 7px 10px;
-    font-size: 13px;
+    padding: 6px 9px;
+    font-size: 12.5px;
     font-weight: 500;
     color: var(--bz-ink-2);
     background: transparent;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition: background-color 0.14s ease, color 0.14s ease;
   }
 
   .bz-btn-ghost:hover:not(:disabled) {
@@ -224,7 +245,7 @@ html.dark {
     transform: scale(1);
   }
   50% {
-    opacity: 0.45;
+    opacity: 0.4;
     transform: scale(1.45);
   }
 }
@@ -232,7 +253,7 @@ html.dark {
 @keyframes bzPageEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 6px, 0);
+    transform: translate3d(0, 4px, 0);
   }
   to {
     opacity: 1;
@@ -252,7 +273,7 @@ html.dark {
 @keyframes bzModalEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.965);
+    transform: translate3d(0, 6px, 0) scale(0.975);
   }
   to {
     opacity: 1;
@@ -262,7 +283,7 @@ html.dark {
 
 @keyframes bzDrawerRightEnter {
   from {
-    opacity: 0.6;
+    opacity: 0.65;
     transform: translate3d(100%, 0, 0);
   }
   to {
@@ -273,7 +294,7 @@ html.dark {
 
 @keyframes bzDrawerLeftEnter {
   from {
-    opacity: 0.6;
+    opacity: 0.65;
     transform: translate3d(-100%, 0, 0);
   }
   to {
@@ -285,7 +306,7 @@ html.dark {
 @keyframes bzPopEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, -5px, 0) scale(0.975);
+    transform: translate3d(0, -4px, 0) scale(0.98);
   }
   to {
     opacity: 1;
@@ -296,7 +317,7 @@ html.dark {
 @keyframes bzFloatUpEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.98);
+    transform: translate3d(0, 10px, 0) scale(0.985);
   }
   to {
     opacity: 1;
@@ -335,40 +356,40 @@ html.dark {
 }
 
 .bz-page-enter {
-  animation: bzPageEnter 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.bz-tab-enter {
   animation: bzPageEnter 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.bz-tab-enter {
+  animation: bzPageEnter 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 .bz-backdrop-enter {
-  animation: bzBackdropEnter 0.16s ease-out both;
+  animation: bzBackdropEnter 0.14s ease-out both;
 }
 
 .bz-modal-enter {
-  animation: bzModalEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bzModalEnter 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .bz-drawer-enter {
-  animation: bzDrawerRightEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bzDrawerRightEnter 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .bz-drawer-left-enter {
-  animation: bzDrawerLeftEnter 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bzDrawerLeftEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .bz-pop-enter {
-  animation: bzPopEnter 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bzPopEnter 0.14s cubic-bezier(0.16, 1, 0.3, 1) both;
   transform-origin: top center;
 }
 
 .bz-float-enter {
-  animation: bzFloatUpEnter 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: bzFloatUpEnter 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .bz-row-flash {
-  animation: bzRowFlash 1.8s ease-out;
+  animation: bzRowFlash 1.6s ease-out;
 }
 
 .bz-top-progress {
@@ -380,27 +401,27 @@ html.dark {
   z-index: 80;
   overflow: hidden;
   pointer-events: none;
-  background: color-mix(in srgb, var(--bz-accent) 16%, transparent);
+  background: color-mix(in srgb, var(--bz-accent) 14%, transparent);
 }
 
 .bz-top-progress::after {
   content: "";
   display: block;
-  width: 55%;
+  width: 50%;
   height: 100%;
-  background: linear-gradient(90deg, transparent, var(--bz-accent), var(--bz-cyan), transparent);
-  animation: bzProgressSlide 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  background: linear-gradient(90deg, transparent, var(--bz-accent), transparent);
+  animation: bzProgressSlide 1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 .bz-shimmer {
   background: linear-gradient(
     90deg,
     var(--bz-surface-muted) 25%,
-    color-mix(in srgb, var(--bz-surface-muted) 60%, var(--bz-surface)) 50%,
+    color-mix(in srgb, var(--bz-surface-muted) 62%, var(--bz-surface)) 50%,
     var(--bz-surface-muted) 75%
   );
   background-size: 200% 100%;
-  animation: bzShimmer 1.6s ease-in-out infinite;
+  animation: bzShimmer 1.5s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -421,8 +442,8 @@ html.dark {
 .bz-live-dot {
   position: relative;
   display: inline-flex;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 9999px;
   background: var(--bz-teal);
 }
@@ -430,15 +451,24 @@ html.dark {
 .bz-live-dot::after {
   content: "";
   position: absolute;
-  inset: -3px;
+  inset: -2.5px;
   border-radius: 9999px;
   background: var(--bz-teal);
-  opacity: 0.35;
-  animation: bzPulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  opacity: 0.32;
+  animation: bzPulse 2.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
-/* Refined thin scrollbars */
+/* Thin subtle scrollbars */
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--bz-border-strong) transparent;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

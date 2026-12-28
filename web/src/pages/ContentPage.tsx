@@ -262,8 +262,15 @@ export function ContentPage() {
                           : 'hover:bg-[var(--bz-surface-hover)]'
                       }`}
                     >
-                      <td className="py-2.5 pr-4 font-mono text-xs text-[var(--bz-ink)] max-w-[300px] truncate">
-                        {item.key === '/' ? '/ (首页)' : item.key}
+                      <td className="py-2.5 pr-4 max-w-[360px]">
+                        <div className="font-mono text-xs text-[var(--bz-ink)] truncate">
+                          {item.key === '/' ? '/ (首页)' : item.key}
+                        </div>
+                        {item.extra?.title && (
+                          <div className="text-[11px] text-[var(--bz-ink-3)] truncate mt-0.5">
+                            {String(item.extra.title)}
+                          </div>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-right font-semibold">{formatNumber(item.pv)}</td>
                       <td className="py-2.5 px-3 text-right">{formatNumber(item.uv)}</td>

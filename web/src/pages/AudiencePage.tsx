@@ -12,6 +12,7 @@ import {
   SegmentedTabs,
 } from '@/components/ui/Primitives';
 import { ChinaGeoMap, DonutChart } from '@/components/charts/EChart';
+import { BrowserIcon, CountryFlag, DeviceIcon, OsIcon } from '@/components/ui/BrandIcons';
 import { countryLabel, deviceLabel, formatDuration, formatNumber, formatPercent } from '@/lib/format';
 
 export function AudiencePage() {
@@ -147,6 +148,10 @@ export function AudiencePage() {
               items={secondary.map((item) => ({
                 key: item.key,
                 label: geoLevel === 'country' ? countryLabel(item.key, lang) : item.label,
+                icon:
+                  geoLevel === 'country' ? (
+                    <CountryFlag code={item.key} size={15} />
+                  ) : undefined,
                 value: item.pv,
                 share: item.share,
                 subText: `${item.uv} UV`,
@@ -185,6 +190,14 @@ export function AudiencePage() {
               items={secondary.map((i) => ({
                 key: i.key,
                 label: techDim === 'device' ? deviceLabel(i.key, lang) : i.label,
+                icon:
+                  techDim === 'browser' ? (
+                    <BrowserIcon name={i.key} size={15} />
+                  ) : techDim === 'os' ? (
+                    <OsIcon name={i.key} size={15} />
+                  ) : techDim === 'device' ? (
+                    <DeviceIcon type={i.key} size={15} className="text-[var(--bz-ink-2)]" />
+                  ) : undefined,
                 value: i.pv,
                 share: i.share,
                 subText: `${i.uv} UV`,

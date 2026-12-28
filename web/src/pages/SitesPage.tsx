@@ -32,6 +32,7 @@ import {
   SortableTh,
   Sparkline,
 } from '@/components/ui/Primitives';
+import { SiteFaviconBadge } from '@/components/ui/BrandIcons';
 import { formatNumber } from '@/lib/format';
 
 type PortfolioTab = 'table' | 'groups' | 'cards';
@@ -290,110 +291,69 @@ export function SitesPage({ onOpenAddSite }: { onOpenAddSite: () => void }) {
         )}
       </div>
 
-      {/* Top 2 Hero Portfolio Summary Cards (51.LA v6 layout rhythm + Self-Hosted NAS Telemetry) */}
+      {/* Top 2 Hero Portfolio Summary Cards — Clean Monochrome Workbench Telemetry */}
       <div className="grid md:grid-cols-2 gap-4">
-        <Card
-          padding="p-5"
-          className="relative overflow-hidden"
-        >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-10 -top-10 w-44 h-44 rounded-full opacity-55 dark:opacity-25 blur-2xl"
-            style={{ background: 'radial-gradient(circle, rgba(11,105,255,0.22), transparent 70%)' }}
-          />
-          <div className="relative z-10 flex items-start justify-between gap-4">
-            <div className="flex items-center gap-4 min-w-0">
-              <div
-                className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
-                style={{
-                  background: 'linear-gradient(135deg, rgba(11,105,255,0.14), rgba(6,182,212,0.18))',
-                  color: 'var(--bz-accent)',
-                }}
-              >
-                <Layers className="w-6 h-6" />
+        <Card padding="p-4 sm:p-5">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-[var(--bz-ink-3)]">
+                接入站点矩阵（自托管无数量上限）
               </div>
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-[var(--bz-ink-2)]">
-                  接入站点矩阵（自托管无数量上限）
-                </div>
-                <div className="flex items-baseline gap-3 mt-1">
-                  <span className="text-3xl font-extrabold tracking-tight tabular-nums text-[var(--bz-ink)]">
-                    <AnimatedNumber value={sites.length} />
-                  </span>
-                  <span className="text-xs text-[var(--bz-ink-3)]">
-                    正式站点 <strong className="text-[var(--bz-ink)]">{prodCount}</strong> 个 · 代码就绪{' '}
-                    <strong className="text-[var(--bz-teal)]">{installedCount}</strong>/{sites.length}
-                  </span>
-                </div>
+              <div className="flex items-baseline gap-3 mt-1.5">
+                <span className="text-[28px] leading-none font-semibold tracking-tight tabular-nums text-[var(--bz-ink)]">
+                  <AnimatedNumber value={sites.length} />
+                </span>
+                <span className="text-xs text-[var(--bz-ink-3)]">
+                  正式站点 <strong className="font-semibold text-[var(--bz-ink)]">{prodCount}</strong> 个 · 代码就绪{' '}
+                  <strong className="font-semibold text-[var(--bz-teal)]">{installedCount}</strong>/{sites.length}
+                </span>
               </div>
             </div>
 
             <Badge tone={totals.online > 0 ? 'teal' : 'neutral'}>
               {totals.online > 0 && <span className="bz-live-dot mr-0.5" />}
-              当前总在线 {totals.online} 人
+              当前在线 {totals.online} 人
             </Badge>
           </div>
 
-          <div className="relative z-10 mt-4 space-y-1.5">
-            <div className="h-2 rounded-full bg-[var(--bz-surface-muted)] overflow-hidden">
+          <div className="mt-4">
+            <div className="h-1.5 rounded-full bg-[var(--bz-surface-muted)] overflow-hidden">
               <div
-                className="h-full rounded-full transition-all duration-500"
-                style={{
-                  width: `${Math.max(8, installRatioPct)}%`,
-                  background: 'linear-gradient(90deg, #0b69ff 0%, #0d9488 100%)',
-                }}
+                className="h-full rounded-full transition-all duration-500 bg-[var(--bz-ink)] dark:bg-[var(--bz-accent)]"
+                style={{ width: `${Math.max(8, installRatioPct)}%` }}
               />
             </div>
           </div>
         </Card>
 
-        <Card padding="p-5" className="relative overflow-hidden">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-10 -top-10 w-44 h-44 rounded-full opacity-55 dark:opacity-25 blur-2xl"
-            style={{ background: 'radial-gradient(circle, rgba(13,148,136,0.22), transparent 70%)' }}
-          />
-          <div className="relative z-10 flex items-start justify-between gap-4">
-            <div className="flex items-center gap-4 min-w-0">
-              <div
-                className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
-                style={{
-                  background: 'linear-gradient(135deg, rgba(13,148,136,0.14), rgba(11,105,255,0.14))',
-                  color: 'var(--bz-teal)',
-                }}
-              >
-                <TrendingUp className="w-6 h-6" />
+        <Card padding="p-4 sm:p-5">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-[var(--bz-ink-3)]">
+                本月累计统计流量 (PV) · 永久零额度限制
               </div>
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-[var(--bz-ink-2)]">
-                  本月累计统计流量 (PV) · 永久零额度限制
-                </div>
-                <div className="flex items-baseline gap-3 mt-1">
-                  <span className="text-3xl font-extrabold tracking-tight tabular-nums text-[var(--bz-ink)]">
-                    <AnimatedNumber value={totals.month.pv} formatter={(n) => formatNumber(Math.round(n))} />
-                  </span>
-                  <span className="text-xs text-[var(--bz-ink-3)] tabular-nums">
-                    今日 <strong className="text-[var(--bz-ink)]">{formatNumber(totals.today.pv)}</strong> PV ·{' '}
-                    <strong className="text-[var(--bz-ink)]">{formatNumber(totals.today.ip)}</strong> IP
-                  </span>
-                </div>
+              <div className="flex items-baseline gap-3 mt-1.5">
+                <span className="text-[28px] leading-none font-semibold tracking-tight tabular-nums text-[var(--bz-ink)]">
+                  <AnimatedNumber value={totals.month.pv} formatter={(n) => formatNumber(Math.round(n))} />
+                </span>
+                <span className="text-xs text-[var(--bz-ink-3)] tabular-nums">
+                  今日 <strong className="font-semibold text-[var(--bz-ink)]">{formatNumber(totals.today.pv)}</strong> PV ·{' '}
+                  <strong className="font-semibold text-[var(--bz-ink)]">{formatNumber(totals.today.ip)}</strong> IP
+                </span>
               </div>
             </div>
 
-            <Badge tone="accent">
+            <Badge tone="neutral">
               <Database className="w-3 h-3" />
               SSD 库 {dbSizeMb} MB
             </Badge>
           </div>
 
-          <div className="relative z-10 mt-4">
-            <div className="h-2 rounded-full bg-[var(--bz-surface-muted)] overflow-hidden">
+          <div className="mt-4">
+            <div className="h-1.5 rounded-full bg-[var(--bz-surface-muted)] overflow-hidden">
               <div
-                className="h-full rounded-full transition-all duration-500"
-                style={{
-                  width: '100%',
-                  background: 'linear-gradient(90deg, #0d9488 0%, #06b6d4 55%, #0b69ff 100%)',
-                }}
+                className="h-full rounded-full transition-all duration-500 bg-[var(--bz-accent)]"
+                style={{ width: '100%' }}
               />
             </div>
           </div>
@@ -500,7 +460,7 @@ export function SitesPage({ onOpenAddSite }: { onOpenAddSite: () => void }) {
                     direction={sortDir}
                     onSort={handleSort}
                     align="left"
-                    className="py-3 pl-5 pr-3"
+                    className="py-2.5 pl-4 pr-2"
                   />
                   <SortableTh
                     label="网站域名"
@@ -509,17 +469,17 @@ export function SitesPage({ onOpenAddSite }: { onOpenAddSite: () => void }) {
                     direction={sortDir}
                     onSort={handleSort}
                     align="left"
-                    className="py-3 px-3"
+                    className="py-2.5 px-2"
                   />
-                  <th className="py-3 px-3 whitespace-nowrap">统计 ID</th>
-                  <th className="py-3 px-2.5 w-14 whitespace-nowrap" />
+                  <th className="py-2.5 px-2 whitespace-nowrap">统计 ID</th>
+                  <th className="py-2.5 px-2 w-11 whitespace-nowrap" />
                   <SortableTh
                     label="IP数"
                     sortKey="todayIps"
                     currentKey={sortBy}
                     direction={sortDir}
                     onSort={handleSort}
-                    className="py-3 px-3"
+                    className="py-2.5 px-2"
                   />
                   <SortableTh
                     label="浏览量 (PV)"
@@ -527,7 +487,7 @@ export function SitesPage({ onOpenAddSite }: { onOpenAddSite: () => void }) {
                     currentKey={sortBy}
                     direction={sortDir}
                     onSort={handleSort}
-                    className="py-3 px-3"
+                    className="py-2.5 px-2"
                   />
                   <SortableTh
                     label="访客数 (UV)"
@@ -535,23 +495,18 @@ export function SitesPage({ onOpenAddSite }: { onOpenAddSite: () => void }) {
                     currentKey={sortBy}
                     direction={sortDir}
                     onSort={handleSort}
-                    className="py-3 px-3"
+                    className="py-2.5 px-2"
                   />
-                  <th className="py-3 px-3 text-center whitespace-nowrap hidden xl:table-cell">7日趋势</th>
-                  <th className="py-3 px-3 whitespace-nowrap">代码安装状态</th>
-                  <th className="py-3 pl-3 pr-5 text-right whitespace-nowrap">操作</th>
+                  <th className="py-2.5 px-2 text-center whitespace-nowrap hidden xl:table-cell">7日趋势</th>
+                  <th className="py-2.5 px-2 whitespace-nowrap">状态</th>
+                  <th className="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">操作</th>
                 </tr>
               </thead>
 
               <tbody className="divide-y divide-[var(--bz-border)] text-[13px] tabular-nums">
                 {/* Pinned Grand Total Band (今日 / 昨日 / 本月) */}
-                <tr
-                  className="border-b-2 border-[var(--bz-border)]"
-                  style={{
-                    background: 'color-mix(in srgb, var(--bz-accent-soft) 32%, var(--bz-surface-hover))',
-                  }}
-                >
-                  <td colSpan={3} className="py-3.5 pl-5 pr-3 align-middle">
+                <tr className="border-b border-[var(--bz-border-strong)] bg-[var(--bz-surface-muted)]/45">
+                  <td colSpan={3} className="py-3 pl-4 pr-2 align-middle">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-bold text-[var(--bz-ink)]">总计</span>
                       <Badge tone="neutral">
@@ -561,37 +516,37 @@ export function SitesPage({ onOpenAddSite }: { onOpenAddSite: () => void }) {
                       </Badge>
                     </div>
                   </td>
-                  <td className="py-3 px-2.5 text-xs font-semibold space-y-1.5 whitespace-nowrap">
+                  <td className="py-2.5 px-2 text-xs font-semibold space-y-1.5 whitespace-nowrap">
                     <div className="text-[var(--bz-ink)]">今日</div>
                     <div className="text-[var(--bz-ink-2)] font-normal">昨日</div>
                     <div className="text-[var(--bz-accent)]">本月</div>
                   </td>
-                  <td className="py-3 px-3 text-right space-y-1.5">
+                  <td className="py-2.5 px-2 text-right space-y-1.5">
                     <div className="font-bold text-[var(--bz-ink)]">{formatNumber(totals.today.ip)}</div>
                     <div className="text-xs text-[var(--bz-ink-2)]">{formatNumber(totals.yesterday.ip)}</div>
                     <div className="text-xs font-bold text-[var(--bz-ink)]">{formatNumber(totals.month.ip)}</div>
                   </td>
-                  <td className="py-3 px-3 text-right space-y-1.5">
+                  <td className="py-2.5 px-2 text-right space-y-1.5">
                     <div className="font-bold text-[var(--bz-ink)]">{formatNumber(totals.today.pv)}</div>
                     <div className="text-xs text-[var(--bz-ink-2)]">{formatNumber(totals.yesterday.pv)}</div>
                     <div className="text-xs font-bold text-[var(--bz-accent)]">{formatNumber(totals.month.pv)}</div>
                   </td>
-                  <td className="py-3 px-3 text-right space-y-1.5">
+                  <td className="py-2.5 px-2 text-right space-y-1.5">
                     <div className="font-bold text-[var(--bz-ink)]">{formatNumber(totals.today.uv)}</div>
                     <div className="text-xs text-[var(--bz-ink-2)]">{formatNumber(totals.yesterday.uv)}</div>
                     <div className="text-xs font-bold text-[var(--bz-ink)]">{formatNumber(totals.month.uv)}</div>
                   </td>
                   <td className="hidden xl:table-cell" />
-                  <td colSpan={2} className="py-3 pr-5 text-right text-xs text-[var(--bz-ink-3)] align-middle">
+                  <td colSpan={2} className="py-2.5 pr-4 text-right text-[11px] text-[var(--bz-ink-3)] align-middle whitespace-nowrap">
                     {portfolio && portfolio.totalBotsFiltered > 0 && (
-                      <span>已自动过滤 {formatNumber(portfolio.totalBotsFiltered)} 次爬虫抓取</span>
+                      <span>已过滤 {formatNumber(portfolio.totalBotsFiltered)} 爬虫</span>
                     )}
                   </td>
                 </tr>
 
                 {/* Individual Site Rows (今日 / 昨日 stacked metrics) */}
                 {filteredSites.map((site) => {
-                  const shortId = site.id.length > 14 ? `${site.id.slice(0, 12)}…` : site.id;
+                  const shortId = site.id.length > 10 ? `${site.id.slice(0, 8)}…` : site.id;
                   return (
                     <tr
                       key={site.id}
@@ -599,14 +554,12 @@ export function SitesPage({ onOpenAddSite }: { onOpenAddSite: () => void }) {
                       className="group cursor-pointer hover:bg-[var(--bz-surface-hover)] transition-colors"
                     >
                       {/* Site Name */}
-                      <td className="py-3.5 pl-5 pr-3 align-middle">
+                      <td className="py-3 pl-4 pr-2 align-middle">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold shrink-0 bg-gradient-to-br from-[#0b69ff] to-[#06b6d4] text-white shadow-xs">
-                            {site.name.slice(0, 1).toUpperCase()}
-                          </span>
+                          <SiteFaviconBadge domain={site.domain} name={site.name} size={28} />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-semibold text-[var(--bz-ink)] group-hover:text-[var(--bz-accent)] transition-colors truncate max-w-[180px]">
+                              <span className="font-semibold text-[var(--bz-ink)] group-hover:text-[var(--bz-accent)] transition-colors truncate max-w-[165px]">
                                 {site.name}
                               </span>
                               {site.config.isDemo && <Badge tone="amber">演示</Badge>}
@@ -627,9 +580,9 @@ export function SitesPage({ onOpenAddSite }: { onOpenAddSite: () => void }) {
                       </td>
 
                       {/* Domain */}
-                      <td className="py-3.5 px-3 align-middle">
+                      <td className="py-3 px-2 align-middle">
                         <div className="inline-flex items-center gap-1 font-mono text-xs text-[var(--bz-ink-2)]">
-                          <span className="truncate max-w-[170px]" title={site.domain}>
+                          <span className="truncate max-w-[155px]" title={site.domain}>
                             {site.domain}
                           </span>
                           <a
@@ -646,11 +599,11 @@ export function SitesPage({ onOpenAddSite }: { onOpenAddSite: () => void }) {
                       </td>
 
                       {/* Statistical Site ID */}
-                      <td className="py-3.5 px-3 align-middle" onClick={(e) => e.stopPropagation()}>
+                      <td className="py-3 px-2 align-middle" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
                           onClick={() => copySiteId(site.id)}
-                          className="inline-flex items-center gap-1.5 font-mono text-xs text-[var(--bz-ink-3)] hover:text-[var(--bz-ink)] transition-colors"
+                          className="inline-flex items-center gap-1 font-mono text-xs text-[var(--bz-ink-3)] hover:text-[var(--bz-ink)] transition-colors"
                           title={`点击复制完整统计 ID: ${site.id}`}
                         >
                           <span>{shortId}</span>
@@ -663,13 +616,13 @@ export function SitesPage({ onOpenAddSite }: { onOpenAddSite: () => void }) {
                       </td>
 
                       {/* Period Labels: 今日 / 昨日 */}
-                      <td className="py-3.5 px-2.5 text-xs space-y-1.5 align-middle whitespace-nowrap">
+                      <td className="py-3 px-2 text-xs space-y-1.5 align-middle whitespace-nowrap">
                         <div className="font-medium text-[var(--bz-ink-2)]">今日</div>
                         <div className="text-[var(--bz-ink-3)]">昨日</div>
                       </td>
 
                       {/* IP Count */}
-                      <td className="py-3.5 px-3 text-right space-y-1.5 align-middle">
+                      <td className="py-3 px-2 text-right space-y-1.5 align-middle">
                         <div className="font-bold text-[var(--bz-ink)]">
                           {formatNumber(site.todayIps ?? 0)}
                         </div>
@@ -679,7 +632,7 @@ export function SitesPage({ onOpenAddSite }: { onOpenAddSite: () => void }) {
                       </td>
 
                       {/* Pageviews (PV) */}
-                      <td className="py-3.5 px-3 text-right space-y-1.5 align-middle">
+                      <td className="py-3 px-2 text-right space-y-1.5 align-middle">
                         <div className="font-bold text-[var(--bz-ink)] inline-flex items-center justify-end gap-0.5">
                           {site.todayPv > (site.yesterday?.pv ?? 0) && (site.yesterday?.pv ?? 0) > 0 && (
                             <ArrowUpRight className="w-3 h-3 text-[var(--bz-teal)]" />
@@ -692,7 +645,7 @@ export function SitesPage({ onOpenAddSite }: { onOpenAddSite: () => void }) {
                       </td>
 
                       {/* Unique Visitors (UV) */}
-                      <td className="py-3.5 px-3 text-right space-y-1.5 align-middle">
+                      <td className="py-3 px-2 text-right space-y-1.5 align-middle">
                         <div className="font-bold text-[var(--bz-ink)]">
                           {formatNumber(site.todayUv ?? 0)}
                         </div>
@@ -702,17 +655,17 @@ export function SitesPage({ onOpenAddSite }: { onOpenAddSite: () => void }) {
                       </td>
 
                       {/* 7-Day Sparkline */}
-                      <td className="py-3.5 px-3 text-center align-middle hidden xl:table-cell">
+                      <td className="py-3 px-2 text-center align-middle hidden xl:table-cell">
                         <div className="inline-flex justify-center">
-                          <Sparkline data={site.sparkline} width={60} height={22} />
+                          <Sparkline data={site.sparkline} width={54} height={20} />
                         </div>
                       </td>
 
                       {/* Tracker Installation Status */}
-                      <td className="py-3.5 px-3 align-middle whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <td className="py-3 px-2 align-middle whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         {site.installed ? (
                           <span
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--bz-teal)] whitespace-nowrap"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-[var(--bz-teal)] whitespace-nowrap"
                             title={
                               site.lastEventAt
                                 ? `最近上报时间：${new Date(site.lastEventAt).toLocaleString('zh-CN')}`
@@ -726,38 +679,38 @@ export function SitesPage({ onOpenAddSite }: { onOpenAddSite: () => void }) {
                           <button
                             type="button"
                             onClick={() => openSiteSettings(site.id, 'general')}
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--bz-amber)] hover:underline"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-[var(--bz-amber)] hover:underline"
                           >
                             <Clock className="w-3.5 h-3.5 shrink-0" />
-                            <span>待安装代码</span>
+                            <span>待安装</span>
                           </button>
                         )}
                       </td>
 
                       {/* Quick Operations (查看报表 / 配置 / 分享) */}
                       <td
-                        className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap align-middle"
+                        className="py-3 pl-2 pr-4 text-right whitespace-nowrap align-middle"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <div className="inline-flex items-center gap-3 text-xs font-medium text-[var(--bz-accent)]">
+                        <div className="inline-flex items-center gap-2.5 text-xs font-medium text-[var(--bz-ink-2)]">
                           <button
                             type="button"
                             onClick={() => openSiteReport(site.id)}
-                            className="hover:underline"
+                            className="text-[var(--bz-accent)] font-semibold hover:underline"
                           >
                             查看报表
                           </button>
                           <button
                             type="button"
                             onClick={() => openSiteSettings(site.id, 'general')}
-                            className="hover:underline"
+                            className="hover:text-[var(--bz-ink)] hover:underline"
                           >
                             配置
                           </button>
                           <button
                             type="button"
                             onClick={() => openSiteSettings(site.id, 'shares')}
-                            className="hover:underline"
+                            className="hover:text-[var(--bz-ink)] hover:underline"
                           >
                             分享
                           </button>
@@ -787,15 +740,10 @@ export function SitesPage({ onOpenAddSite }: { onOpenAddSite: () => void }) {
               className="flex flex-col justify-between gap-4 hover:border-[var(--bz-accent)]/45 transition-all"
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className="w-9 h-9 rounded-xl flex items-center justify-center"
-                    style={{ background: 'var(--bz-accent-soft)', color: 'var(--bz-accent)' }}
-                  >
-                    <FolderKanban className="w-4 h-4" />
-                  </span>
+                <div className="flex items-center gap-2">
+                  <FolderKanban className="w-4 h-4 text-[var(--bz-ink-3)]" />
                   <div>
-                    <div className="text-sm font-bold text-[var(--bz-ink)]">{g.name}</div>
+                    <div className="text-sm font-semibold text-[var(--bz-ink)]">{g.name}</div>
                     <div className="text-xs text-[var(--bz-ink-3)]">包含 {g.sites.length} 个站点</div>
                   </div>
                 </div>
@@ -861,9 +809,7 @@ export function SitesPage({ onOpenAddSite }: { onOpenAddSite: () => void }) {
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold shrink-0 bg-gradient-to-br from-[#0b69ff] to-[#06b6d4] text-white">
-                    {site.name.slice(0, 1).toUpperCase()}
-                  </span>
+                  <SiteFaviconBadge domain={site.domain} name={site.name} size={32} />
                   <div className="min-w-0">
                     <div className="text-[15px] font-bold text-[var(--bz-ink)] truncate">
                       {site.name}

@@ -22,6 +22,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useApp, type NavPage } from '@/context/AppContext';
+import { SiteFaviconBadge } from '@/components/ui/BrandIcons';
 
 interface CommandAction {
   id: string;
@@ -96,7 +97,7 @@ export function CommandPalette({
         group: en ? 'Switch Site' : '切换站点',
         label: `${s.name} (${s.domain})`,
         keywords: `site switch ${s.name} ${s.domain}`.toLowerCase(),
-        icon: <Globe className="w-4 h-4" />,
+        icon: <SiteFaviconBadge domain={s.domain} name={s.name} size={16} />,
         run: () => setActiveSiteId(s.id),
       });
     }
@@ -143,10 +144,10 @@ export function CommandPalette({
           theme === 'dark'
             ? en
               ? 'Switch to Light Mode'
-              : '切换至「青瓷白」浅色模式'
+              : '切换至精工白昼模式 (Light)'
             : en
               ? 'Switch to Dark Mode'
-              : '切换至「曜石夜」深色模式',
+              : '切换至石墨暗夜模式 (Dark)',
         keywords: 'theme dark light mode zhuti shense qianse',
         shortcut: 'D',
         icon: theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />,

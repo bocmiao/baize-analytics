@@ -13,6 +13,7 @@ import type { LiveEventItem, RealtimeResponse } from '@shared/types';
 import { apiFetch } from '@/lib/api';
 import { useApp } from '@/context/AppContext';
 import { AnimatedNumber, Badge, Card, CardHeader, EmptyState, LoadingSkeleton } from '@/components/ui/Primitives';
+import { BrowserIcon, CountryFlag, ReferrerIcon } from '@/components/ui/BrandIcons';
 import { LivePulseBarChart } from '@/components/charts/EChart';
 import { channelLabel, countryLabel, deviceLabel, formatRelativeTime, formatTimeShort } from '@/lib/format';
 
@@ -172,10 +173,11 @@ export function RealtimePage() {
               {data.activeSources.map((s, idx) => (
                 <div
                   key={idx}
-                  className="flex items-center justify-between gap-2 text-[13px] py-1.5 border-b border-[var(--bz-border)] last:border-0"
+                  className="flex items-center justify-between gap-2 text-[12.5px] py-1.5 border-b border-[var(--bz-border-subtle)] last:border-0"
                 >
-                  <span className="truncate text-[var(--bz-ink)]">
-                    {s.referrer || channelLabel(s.channel, lang)}
+                  <span className="inline-flex items-center gap-2 min-w-0 truncate text-[var(--bz-ink)]">
+                    <ReferrerIcon host={s.referrer} channel={s.channel} size={14} />
+                    <span className="truncate">{s.referrer || channelLabel(s.channel, lang)}</span>
                   </span>
                   <span className="tabular-nums font-semibold text-[var(--bz-ink)] shrink-0">
                     {s.visitors} 人
@@ -195,11 +197,14 @@ export function RealtimePage() {
               {data.activeCountries.map((g, idx) => (
                 <div
                   key={idx}
-                  className="flex items-center justify-between gap-2 text-[13px] py-1.5 border-b border-[var(--bz-border)] last:border-0"
+                  className="flex items-center justify-between gap-2 text-[12.5px] py-1.5 border-b border-[var(--bz-border-subtle)] last:border-0"
                 >
-                  <span className="truncate text-[var(--bz-ink)]">
-                    {countryLabel(g.country, lang)}
-                    {g.region && g.region !== 'Unknown' ? ` · ${g.region}` : ''}
+                  <span className="inline-flex items-center gap-2 min-w-0 truncate text-[var(--bz-ink)]">
+                    <CountryFlag code={g.country} size={15} />
+                    <span className="truncate">
+                      {countryLabel(g.country, lang)}
+                      {g.region && g.region !== 'Unknown' ? ` · ${g.region}` : ''}
+                    </span>
                   </span>
                   <span className="tabular-nums font-semibold text-[var(--bz-ink)] shrink-0">
                     {g.visitors} 人
@@ -265,18 +270,32 @@ export function RealtimePage() {
                             : '浏览'}
                       </Badge>
                     </td>
-                    <td className="py-2.5 pr-4 font-mono text-xs text-[var(--bz-ink)] max-w-[260px] truncate">
-                      {ev.path}
+                    <td className="py-2.5 pr-4 max-w-[280px]">
+                      <div className="font-mono text-xs text-[var(--bz-ink)] truncate">{ev.path}</div>
+                      {ev.title && (
+                        <div className="text-[11px] text-[var(--bz-ink-3)] truncate">{ev.title}</div>
+                      )}
                     </td>
                     <td className="py-2.5 pr-4 text-xs text-[var(--bz-ink-2)] whitespace-nowrap">
-                      {ev.referrerHost || channelLabel(ev.channel, lang)}
+                      <span className="inline-flex items-center gap-1.5">
+                        <ReferrerIcon host={ev.referrerHost} channel={ev.channel} size={14} />
+                        <span>{ev.referrerHost || channelLabel(ev.channel, lang)}</span>
+                      </span>
                     </td>
                     <td className="py-2.5 pr-4 text-xs text-[var(--bz-ink-2)] whitespace-nowrap">
-                      {countryLabel(ev.country, lang)}
-                      {ev.region && ev.region !== 'Unknown' ? ` · ${ev.region}` : ''}
+                      <span className="inline-flex items-center gap-1.5">
+                        <CountryFlag code={ev.country} size={15} />
+                        <span>
+                          {countryLabel(ev.country, lang)}
+                          {ev.region && ev.region !== 'Unknown' ? ` · ${ev.region}` : ''}
+                        </span>
+                      </span>
                     </td>
                     <td className="py-2.5 text-xs text-[var(--bz-ink-3)] whitespace-nowrap">
-                      {deviceLabel(ev.device, lang)} · {ev.browser} / {ev.os}
+                      <span className="inline-flex items-center gap-1.5">
+                        <BrowserIcon name={ev.browser} size={14} />
+                        <span>{deviceLabel(ev.device, lang)} · {ev.browser} / {ev.os}</span>
+                      </span>
                     </td>
                   </tr>
                 ))}

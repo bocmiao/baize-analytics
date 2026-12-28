@@ -4,6 +4,7 @@ import type { PageDetailResponse } from '@shared/types';
 import { apiFetch, buildQuery } from '@/lib/api';
 import { useApp } from '@/context/AppContext';
 import { AnimatedNumber, Badge, BreakdownBarList, LoadingSkeleton } from '@/components/ui/Primitives';
+import { DeviceIcon, ReferrerIcon } from '@/components/ui/BrandIcons';
 import { TrendAreaChart } from '@/components/charts/EChart';
 import { deviceLabel, formatDuration, formatNumber, formatPercent } from '@/lib/format';
 
@@ -176,10 +177,10 @@ export function PageInspectorDrawer() {
                   items={data.topSources.map((s) => ({
                     key: s.key,
                     label: s.label,
+                    icon: <ReferrerIcon host={s.key} size={14} />,
                     value: s.pv,
                     share: s.share,
                   }))}
-                  barColor="var(--bz-teal)"
                   maxItems={6}
                 />
               </div>
@@ -210,6 +211,7 @@ export function PageInspectorDrawer() {
                   items={data.devices.map((d) => ({
                     key: d.key,
                     label: deviceLabel(d.key, lang),
+                    icon: <DeviceIcon type={d.key} size={14} className="text-[var(--bz-ink-2)]" />,
                     value: d.pv,
                     share: d.share,
                   }))}

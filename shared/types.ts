@@ -219,10 +219,15 @@ export interface OverviewResponse {
   annotations: SiteAnnotation[];
   topPages: BreakdownItem[];
   entryPages: BreakdownItem[];
+  exitPages?: BreakdownItem[];
+  directories?: BreakdownItem[];
   topReferrers: BreakdownItem[];
   topSources: BreakdownItem[];
+  searchEngines?: BreakdownItem[];
+  aiSources?: BreakdownItem[];
   topCountries: BreakdownItem[];
   topRegions: BreakdownItem[];
+  topCities?: BreakdownItem[];
   devices: BreakdownItem[];
   browsers: BreakdownItem[];
   operatingSystems: BreakdownItem[];

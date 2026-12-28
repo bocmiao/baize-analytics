@@ -26,6 +26,7 @@ import {
   LoadingSkeleton,
   SegmentedTabs,
 } from '@/components/ui/Primitives';
+import { BrowserIcon, CountryFlag, ReferrerIcon } from '@/components/ui/BrandIcons';
 import { TrendAreaChart } from '@/components/charts/EChart';
 import {
   channelLabel,
@@ -263,8 +264,9 @@ export function TrafficPage() {
                               )}
                             </td>
                             <td className="py-3 pr-4 text-xs">
-                              <div className="font-medium text-[var(--bz-ink)]">
-                                {s.referrerHost || channelLabel(s.channel, lang)}
+                              <div className="font-medium text-[var(--bz-ink)] inline-flex items-center gap-1.5">
+                                <ReferrerIcon host={s.referrerHost} channel={s.channel} size={14} />
+                                <span>{s.referrerHost || channelLabel(s.channel, lang)}</span>
                               </div>
                               {s.utmCampaign && (
                                 <div className="text-[11px] text-[var(--bz-accent)]">
@@ -273,16 +275,22 @@ export function TrafficPage() {
                               )}
                             </td>
                             <td className="py-3 pr-4 text-xs text-[var(--bz-ink-2)] whitespace-nowrap">
-                              <div>
-                                {countryLabel(s.country, lang)}
-                                {s.region !== 'Unknown' ? ` · ${s.region}` : ''}
+                              <div className="inline-flex items-center gap-1.5">
+                                <CountryFlag code={s.country} size={15} />
+                                <span>
+                                  {countryLabel(s.country, lang)}
+                                  {s.region !== 'Unknown' ? ` · ${s.region}` : ''}
+                                </span>
                               </div>
                               <div className="text-[11px] font-mono text-[var(--bz-ink-3)]">
                                 {s.maskedIp}
                               </div>
                             </td>
                             <td className="py-3 pr-4 text-xs text-[var(--bz-ink-2)] whitespace-nowrap">
-                              {deviceLabel(s.device, lang)} · {s.browser} / {s.os}
+                              <span className="inline-flex items-center gap-1.5">
+                                <BrowserIcon name={s.browser} size={14} />
+                                <span>{deviceLabel(s.device, lang)} · {s.browser} / {s.os}</span>
+                              </span>
                             </td>
                             <td className="py-3 text-right tabular-nums whitespace-nowrap">
                               <div className="font-semibold text-[var(--bz-ink)]">{s.pageviews} 页</div>
@@ -443,13 +451,8 @@ export function TrafficPage() {
           {/* robots.txt AI Crawler Policy Generator */}
           <Card className="space-y-3.5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
-                  style={{ background: 'var(--bz-accent-soft)', color: 'var(--bz-accent)' }}
-                >
-                  <ShieldAlert className="w-4 h-4" />
-                </span>
+              <div className="flex items-start gap-2">
+                <ShieldAlert className="w-4 h-4 text-[var(--bz-ink-3)] mt-0.5 shrink-0" />
                 <div>
                   <h3 className="text-sm font-semibold text-[var(--bz-ink)]">
                     robots.txt AI 爬虫管控规则生成器
